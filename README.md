@@ -91,6 +91,45 @@ Godot --path . --script tools/anim_lab.gd -- --golden
 
 ---
 
+## Camp Raid (Phase 1 — thao trường)
+
+Thao trường đột kích trại địch (`scenes/camp_raid.tscn`, **không** phải scene mặc định): map 120×100m với trại địch (hàng rào `wall`/`chainlink`, cổng + chòi gác, tháp canh có ramp, barrack 2 phòng, HQ 4 phòng + hành lang, kho đạn/bãi xe/bao cát), vùng tiếp cận (cây, bụi, đá, mương, xe hỏng) và đồi overwatch. Mọi thứ dựng từ `CampConfig` (deterministic theo `seed`), chưa có AI chiến dịch (Phase 2+); chế độ **Live test** dùng AI `SquadBot` hiện có để kiểm tra navmesh/cover/hiệu năng.
+
+- `scripts/world/enemy_camp.gd` (`EnemyCamp`): dựng trại + navmesh + `CoverPoint`, sinh spawn địch / insertion SWAT / patrol route / `RoomVolume` / overwatch. `build_camp()` là coroutine (chờ navmap đồng bộ): dùng `await camp.build_camp(cfg)` hoặc nghe signal `camp_ready`.
+- `scripts/world/room_volume.gd` (`RoomVolume`): `room_id`, `building_id`, `entry_points`, `bounds` (AABB).
+- `scripts/core/camp_config.gd` (`CampConfig`) + 4 preset trong `data/scenarios/`: `l1_outpost` (10 địch), `l2_camp` (25), `l3_garrison` (50, mặc định), `l4_fortress` (50, 1 cổng, ít cover).
+- `scripts/core/raid_manager.gd` (`RaidManager`) + `scripts/ui/raid_hud.gd`: điều khiển scene, spawn 8 SWAT vs N địch, HUD.
+
+| Phím | Chức năng |
+|---|---|
+| `R` | Seed mới (dựng lại trại) |
+| `1` – `4` | Đổi preset L1…L4 |
+| `T` | Overlay (cover, điểm spawn, route, AABB phòng) |
+| `H` | Ẩn/hiện mái |
+| `P` | Preview: spawn đủ địch + SWAT, đứng yên (`ready_hold`) |
+| `Space` | Live test: bỏ `ready_hold`, AI hiện có đánh nhau |
+| `Tab` | Về `demo_range.tscn` |
+| `W A S D` / `Q E` / cuộn chuột | Camera chiến thuật |
+
+Chạy test (headless, thoát mã 0 nếu đạt; in thêm số đo hiệu năng l3 live 600 physics frame):
+
+```powershell
+Godot --headless --path . --script res://tools/test_camp.gd
+```
+
+## Giáp & hồ sơ bất đối xứng (Phase 2a)
+
+- `scripts/ai/armor_profiles.gd` (`ArmorProfiles`): hồ sơ `swat` / `swat_breacher` / `swat_marksman` / `conscript` / `guard` / `veteran` / `officer` (mũ, số tấm giáp, vùng che, ngưỡng xuyên, spread, phản xạ, chịu áp chế, băng bó, đạn AP).
+- `SquadBot.armor_profile` rỗng = hành vi cũ (5v5, demo range). `RaidManager` gán hồ sơ cho SWAT theo vai trò và cho địch theo meta `profile` của `EnemyCamp` (`RaidManager.use_armor_profiles = false` để tắt).
+- Số liệu thống kê tử vong: `docs/LETHALITY.md`.
+
+```powershell
+Godot --path . --script res://tools/test_armor.gd
+Godot --headless --path . --fixed-fps 60 --script res://tools/lethality_report.gd -- --rounds=12 --profiles=1 --cap=240
+```
+
+---
+
 ## Tài liệu tham khảo nội bộ
 
 - [Kế hoạch & kiến trúc Animation (`docs/ANIMATION_PLAN.md`)](docs/ANIMATION_PLAN.md)

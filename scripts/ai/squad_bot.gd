@@ -33,6 +33,30 @@ const BANDAGE_MAX_SUPPRESSION := 0.7 # to start bandaging
 const BANDAGE_KEEP_SUPPRESSION := 0.92 # to keep bandaging
 const ENV_BIT := 1
 const UNIT_BIT := 4
+# --- Performance instrumentation (Phase 1a). PROFILE is off by default; tools/perf_raid.gd turns it on. ---
+static var PROFILE := false
+static var prof_us: Dictionary = {}
+static var prof_calls: Dictionary = {}
+static var ray_count := 0
+static var perception_calls := 0
+## Cumulative optimisation switch used by tools/perf_raid.gd to measure each step (0 = original behaviour, 8 = all).
+##   1 registry instead of group queries  2 throttled ready-hold perception  3 cheap distance cull
+##   4 pair LOS cache (needs los_cache_frames > 0)  5 pressure/ally lists computed once per perception
+##   6 dormant AI (needs SquadBot.dormant)  7 overhead-UI LOD (needs ui_lod_dist > 0)  8 animation LOD pacing
+static var opt_level := 8
+## LOS cache lifetime in physics frames (0 = off, the default for BattleManager/DemoManager; RaidManager enables it).
+static var los_cache_frames := 0
+## Cover candidates farther than this from the bot are ignored when picking cover (default: unlimited; RaidManager sets 45 m).
+static var cover_search_radius := 1.0e9
+const GUNSHOT_RADIUS := 34.0
+const RADIO_RADIUS := 28.0
+const DORMANT_RADIO_WAKE_RADIUS := 15.0
+const DORMANT_PROXIMITY_WAKE_RADIUS := 8.0
+static var _registry: Array[SquadBot] = []
+static var _los_cache: Dictionary = {}
+static var _cam_ref: Camera3D = null
+static var _cam_frame := -1
+
 const PROJECTILE_SCENE := preload("res://scenes/combat/projectile.tscn")
 const SWAT_GLB := preload("res://assets/models/units/swat.glb")
 const SOLDIER_GLB := preload("res://assets/models/units/soldier.glb")
@@ -58,6 +82,14 @@ const WEAPON_SCENES := {
 @export var unit_model: String = "" # "swat" or "soldier" (auto by team if empty)
 @export var weapon_model: String = "" # "ar" or "smg" (auto by team if empty)
 @export var ready_hold_mode: bool = false
+## "default" = original loadouts (5v5 / demo range); "raid" = SWAT use the *_raid keys of SwatClasses (set before add_child).
+@export var loadout_mode: String = "default"
+## Dormant bots (e.g. sleeping barrack troops) skip perception/tactics until woken (gunshot, hit, radio, proximity).
+var dormant := false
+## > 0: hide the overhead label beyond this camera distance and refresh it at 5 Hz (0 = original behaviour).
+var ui_lod_dist := 0.0
+## true: skip posture/animation work on frames the animation LOD would skip anyway; out-of-frustum bots use LOD 2.
+var anim_lod_pacing := false
 
 var move_speed := 4.6
 var base_spread := 0.030
@@ -77,9 +109,38 @@ var suppression_resist := 0.0
 var suppression_recovery := 1.0
 var helmet_deflect := 0.30
 var torso_plate_left := 0
+## Phase 2a armour/skill profile ("" = legacy behaviour: fixed 0.50 plate threshold, full coverage, no reaction delay).
+@export var armor_profile := ""
+## Optional: halve plate coverage for shots from behind / the flank (> 110 deg from facing).
+@export var rear_coverage_penalty := false
+var plate_coverage := ArmorProfiles.LEGACY_PLATE_COVERAGE
+var plate_rating := ArmorProfiles.LEGACY_PLATE_RATING
+var spread_mult := 1.0
+var reaction_min := 0.0
+var reaction_max := 0.0
+var has_ap_rounds := false
+var _reaction_timer := 0.0
+var _reaction_target: SquadBot = null
+var _reaction_stamp := -99.0
+var _alive_time := 0.0
+## Lethality statistics (Phase 2a): every hit received, by body part, plate outcomes and lifetime.
+var stat_hits_by_part: Dictionary = {}
+var stat_hits_taken := 0
+var stat_plate_blocked := 0
+var stat_plate_skipped := 0 # torso hit slipped past the plate edge (coverage miss)
+var stat_plate_penetrated := 0 # torso hit with plates left but armor_pen >= plate_rating
+var stat_helmet_grazes := 0
+var stat_death_cause := ""
+var stat_lifetime := 0.0
 var bandage_time := BANDAGE_TIME
 var flashbangs_left := 0
 var medkits_left := 0
+## Raid equipment (Phase 1b: counts and display only; throwing/placing logic arrives in later phases).
+var frags_left := 0
+var smokes_left := 0
+var breach_charges_left := 0
+var has_nvg := false
+var sidearm_model := "pistol"
 var class_tag := "AR"
 var class_label := "Assaulter"
 var reload_duration := 1.75 # seconds for the next reload (set per weapon + kind in _start_reload)
@@ -136,6 +197,29 @@ var _tactical_overlay := false
 var match_outcome := 0 # 0 = ongoing, 1 = victory, -1 = defeat
 
 
+## All living SquadBots (registry; falls back to the "squad_bots" group when opt_level < 1).
+static func get_all_bots(tree: SceneTree) -> Array:
+	if opt_level >= 1:
+		return _registry
+	return tree.get_nodes_in_group("squad_bots")
+
+
+static func clear_caches() -> void:
+	_los_cache.clear()
+
+
+static func prof_reset() -> void:
+	prof_us.clear()
+	prof_calls.clear()
+	ray_count = 0
+	perception_calls = 0
+
+
+static func _pf(key: String, t0: int) -> void:
+	prof_us[key] = int(prof_us.get(key, 0)) + (Time.get_ticks_usec() - t0)
+	prof_calls[key] = int(prof_calls.get(key, 0)) + 1
+
+
 func set_match_outcome(outcome: int) -> void:
 	match_outcome = outcome
 
@@ -179,6 +263,14 @@ var _flash_cd := 0.0
 var _assist_target: SquadBot = null
 var _treating_ally := false
 var _assisting_suppress := false
+var _ready_percept_timer := 0.0
+var _dormant_scan_timer := 0.0
+var _ui_timer := 0.0
+var _posture_accum := 0.0
+var _posture_skip := 0
+var _press_valid := false
+var _press_all := PackedVector3Array()
+var _press_injured := PackedVector3Array()
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _visual_root: Node3D = $VisualRoot
@@ -210,8 +302,20 @@ func setup(
 	_apply_role_stats()
 
 
+func _enter_tree() -> void:
+	if not _registry.has(self):
+		_registry.append(self)
+
+
+func _exit_tree() -> void:
+	_registry.erase(self)
+
+
 func _ready() -> void:
 	add_to_group("squad_bots")
+	_ready_percept_timer = randf_range(0.0, 0.5)
+	_dormant_scan_timer = randf_range(0.0, 0.5)
+	_ui_timer = randf_range(0.0, 0.2)
 	_breath_phase = randf_range(0.0, TAU)
 	if _collider and _collider.shape:
 		_collider.shape = _collider.shape.duplicate()
@@ -224,6 +328,27 @@ func _ready() -> void:
 	_nav_agent.max_speed = move_speed
 	_rethink_timer = randf_range(0.05, 0.35)
 	_update_overhead_ui()
+
+
+func set_dormant(enabled: bool) -> void:
+	dormant = enabled
+	if _animator:
+		_animator.set_lod_min_level(1 if enabled else 0)
+
+
+## Wake a dormant bot (heard a shot, was hit, got a radio call or an enemy walked up).
+func wake() -> void:
+	if not dormant:
+		return
+	set_dormant(false)
+	_rethink_timer = randf_range(0.05, 0.4)
+	_burst_pause = minf(_burst_pause, 0.3)
+
+
+func set_anim_tuning(tuning) -> void:
+	if _animator:
+		_animator.set_tuning(tuning)
+		_animator.set_external_pacing(anim_lod_pacing)
 
 
 func set_ready_hold(enabled: bool) -> void:
@@ -248,7 +373,7 @@ func _resolve_models() -> void:
 	if unit_model == "":
 		unit_model = "swat" if team == 0 else "soldier"
 	if weapon_model == "":
-		weapon_model = SwatClasses.default_weapon_for(Role.keys()[role], unit_model)
+		weapon_model = SwatClasses.default_weapon_for(Role.keys()[role], unit_model, loadout_mode)
 
 
 func _apply_role_stats() -> void:
@@ -268,8 +393,21 @@ func _apply_role_stats() -> void:
 	helmet_deflect = clampf(float(_class_spec.get("helmet_deflect", 0.30)) + (0.10 if unit_model == "swat" else 0.0), 0.0, 0.85)
 	torso_plate_left = int(_class_spec.get("torso_plate_hits", 0))
 	bandage_time = BANDAGE_TIME * float(_class_spec.get("bandage_time_mult", 1.0))
+	_apply_armor_profile()
 	flashbangs_left = int(_class_spec.get("flashbangs", 0))
 	medkits_left = int(_class_spec.get("medkits", 0))
+	sidearm_model = SwatClasses.sidearm_for(role_name, unit_model, loadout_mode)
+	if loadout_mode == "raid" and unit_model == "swat":
+		flashbangs_left = int(_class_spec.get("flashbangs_swat_raid", flashbangs_left))
+		frags_left = int(_class_spec.get("frags", 0))
+		smokes_left = int(_class_spec.get("smokes", 0))
+		breach_charges_left = int(_class_spec.get("breach_charges", 0))
+		has_nvg = bool(_class_spec.get("nvg", false))
+	else:
+		frags_left = 0
+		smokes_left = 0
+		breach_charges_left = 0
+		has_nvg = false
 
 	# Weapon ballistics & fire tempo come from WeaponSpecs, independent of class.
 	_apply_weapon_stats()
@@ -282,13 +420,48 @@ func _apply_role_stats() -> void:
 func _apply_weapon_stats() -> void:
 	_weapon_spec = WeaponSpecs.get_spec(weapon_model)
 	damage = float(_weapon_spec.get("damage", 24.0))
-	base_spread = float(_weapon_spec.get("base_spread", 0.030))
+	base_spread = float(_weapon_spec.get("base_spread", 0.030)) * spread_mult
 	fire_interval = float(_weapon_spec.get("fire_interval", 0.14)) * FIRE_TEMPO
 	burst_min = int(_weapon_spec.get("burst_min", 3))
 	burst_max = int(_weapon_spec.get("burst_max", 4))
 	projectile_speed = float(_weapon_spec.get("projectile_speed", 60.0))
 	suppression_power = float(_weapon_spec.get("suppression_power", 1.0))
 	armor_pen = float(_weapon_spec.get("armor_pen", 0.25))
+	if has_ap_rounds:
+		armor_pen = maxf(armor_pen, ArmorProfiles.AP_PEN)
+
+
+## Applies the Phase 2a armour/skill profile on top of the class stats. Empty profile = legacy behaviour.
+func _apply_armor_profile() -> void:
+	plate_coverage = ArmorProfiles.LEGACY_PLATE_COVERAGE
+	plate_rating = ArmorProfiles.LEGACY_PLATE_RATING
+	spread_mult = 1.0
+	reaction_min = 0.0
+	reaction_max = 0.0
+	has_ap_rounds = false
+	if armor_profile == "":
+		return
+	var prof := ArmorProfiles.get_profile(armor_profile)
+	if prof.is_empty():
+		push_warning("SquadBot: unknown armor_profile '%s'" % armor_profile)
+		return
+	helmet_deflect = clampf(float(prof["helmet_deflect"]), 0.0, 0.85)
+	torso_plate_left = int(prof["plates"])
+	plate_coverage = float(prof["plate_coverage"])
+	plate_rating = float(prof["plate_rating"])
+	spread_mult = float(prof["spread_mult"])
+	var rx: Array = prof["reaction"]
+	reaction_min = float(rx[0])
+	reaction_max = float(rx[1])
+	suppression_resist = clampf(suppression_resist + float(prof["suppression_resist_add"]), -0.5, 0.9)
+	bandage_time *= float(prof["bandage_mult"])
+	var ap_chance := float(prof.get("ap_rounds_chance", 0.0))
+	has_ap_rounds = ap_chance >= 1.0 or (ap_chance > 0.0 and randf() < ap_chance)
+
+
+## Re-applies class/profile stats after armor_profile was changed on a live bot (tools / 5v5 experiments).
+func reapply_armor_profile() -> void:
+	_apply_role_stats()
 
 
 ## Loads magazine size, spare magazines and reload times from WeaponSpecs for the resolved weapon.
@@ -378,6 +551,103 @@ func _attach_weapon_model(w_kind: String) -> void:
 		_weapon_node.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		_weapon_node.scale = Vector3(0.55, 0.55, 0.55)
 		_visual_root.add_child(_weapon_node)
+	if WeaponSpecs.is_suppressed(w_kind):
+		_attach_suppressor(_weapon_node)
+
+
+## Dark cylinder at the barrel end of a weapon model. The barrel end is the end of the longest AABB axis whose end slab
+## has the smaller cross-section (stock / grip / receiver make the other end bulkier); the cylinder is centred on the
+## vertex centroid of that slab.
+func _attach_suppressor(weapon: Node3D) -> void:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(weapon, meshes)
+	if meshes.is_empty():
+		return
+	var pts := PackedVector3Array()
+	var box := AABB()
+	for mi in meshes:
+		var xf := _transform_relative_to(mi, weapon)
+		for v in mi.mesh.get_faces():
+			var wv: Vector3 = xf * v
+			if pts.is_empty():
+				box = AABB(wv, Vector3.ZERO)
+			else:
+				box = box.expand(wv)
+			pts.append(wv)
+	if pts.is_empty():
+		return
+	var axis := box.get_longest_axis_index()
+	var lo: float = box.position[axis]
+	var hi: float = box.end[axis]
+	var slab := (hi - lo) * 0.10
+	var lo_box := AABB()
+	var hi_box := AABB()
+	var lo_n := 0
+	var hi_n := 0
+	var lo_sum := Vector3.ZERO
+	var hi_sum := Vector3.ZERO
+	for pt in pts:
+		if pt[axis] <= lo + slab:
+			lo_box = AABB(pt, Vector3.ZERO) if lo_n == 0 else lo_box.expand(pt)
+			lo_sum += pt
+			lo_n += 1
+		elif pt[axis] >= hi - slab:
+			hi_box = AABB(pt, Vector3.ZERO) if hi_n == 0 else hi_box.expand(pt)
+			hi_sum += pt
+			hi_n += 1
+	var sign_dir := 1.0
+	var end_centroid: Vector3 = hi_sum / float(maxi(1, hi_n))
+	var cross_lo := (lo_box.size.x + lo_box.size.y + lo_box.size.z) - lo_box.size[axis]
+	var cross_hi := (hi_box.size.x + hi_box.size.y + hi_box.size.z) - hi_box.size[axis]
+	if lo_n > 0 and (hi_n == 0 or cross_lo < cross_hi):
+		sign_dir = -1.0
+		end_centroid = lo_sum / float(maxi(1, lo_n))
+	var tip := end_centroid
+	tip[axis] = lo if sign_dir < 0.0 else hi
+	var sc := maxf(0.0001, absf(weapon.scale.x))
+	var length := 0.16 / sc
+	var radius := 0.025 / sc
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = length
+	cyl.radial_segments = 10
+	cyl.rings = 1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.07, 0.07, 0.08)
+	mat.roughness = 0.6
+	mat.metallic = 0.4
+	var sup := MeshInstance3D.new()
+	sup.name = "Suppressor"
+	sup.mesh = cyl
+	sup.material_override = mat
+	sup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Cylinder is Y-aligned; rotate onto the barrel axis and place it so it starts just inside the muzzle.
+	var along := Vector3.ZERO
+	along[axis] = sign_dir
+	if axis == 0:
+		sup.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	elif axis == 2:
+		sup.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	sup.position = tip + along * (length * 0.5 - length * 0.15)
+	weapon.add_child(sup)
+
+
+func _collect_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null and n.name != "Suppressor":
+		out.append(n as MeshInstance3D)
+	for c in n.get_children():
+		_collect_meshes(c, out)
+
+
+func _transform_relative_to(n: Node3D, ancestor: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = n
+	while cur != null and cur != ancestor:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
 
 
 func _attach_class_gear(sk: Skeleton3D) -> void:
@@ -566,6 +836,7 @@ func _get_coordinator() -> SquadCoordinator:
 func apply_flashbang(duration: float, attacker: Node = null) -> void:
 	if not is_alive():
 		return
+	wake()
 	stun_timer = maxf(stun_timer, duration)
 	suppression = 1.0
 	_burst_remaining = 0
@@ -603,6 +874,7 @@ func _is_protected_from(pos: Vector3) -> bool:
 func apply_suppression(amount: float, _from_shooter: Node = null, incoming_dir: Vector3 = Vector3.ZERO) -> void:
 	if not is_alive():
 		return
+	wake()
 	var prev := suppression
 	var behind_valid_cover := is_in_cover and _current_cover != null and is_instance_valid(_current_cover)
 	if behind_valid_cover and _from_shooter != null and is_instance_valid(_from_shooter) and _from_shooter is Node3D:
@@ -655,8 +927,12 @@ func take_bullet_hit(_dmg: float, hit_pos: Vector3, hit_dir: Vector3, shooter: N
 func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_dir: Vector3, shooter: Node, hit_armor_pen: float = 0.0) -> void:
 	if not is_alive():
 		return
+	wake()
 	_hit_flash_timer = 0.14
 	_last_attacker = shooter
+	stat_hits_taken += 1
+	var part_key: String = AnatomicalHitbox.BodyPart.keys()[part]
+	stat_hits_by_part[part_key] = int(stat_hits_by_part.get(part_key, 0)) + 1
 	if bandaging:
 		_log_event("bandage_interrupted", {"progress": snappedf(_bandage_progress, 0.1), "by": "hit"})
 	bandaging = false # any hit interrupts bandaging
@@ -672,6 +948,7 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 			part_name = "HEAD"
 			head_hits += 1
 			if head_hits == 1 and randf() < helmet_deflect:
+				stat_helmet_grazes += 1
 				stun_timer = 1.2
 				suppression = 1.0
 				_notify_body_hit(shooter, "HEAD", "Helmet grazed! Stunned!")
@@ -686,7 +963,20 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 				return
 		AnatomicalHitbox.BodyPart.TORSO:
 			part_name = "TORSO"
-			if torso_plate_left > 0 and hit_armor_pen < 0.50:
+			var plate_hit := false
+			if torso_plate_left > 0:
+				if hit_armor_pen >= plate_rating:
+					stat_plate_penetrated += 1
+				else:
+					var cov_eff := plate_coverage
+					if rear_coverage_penalty and _is_rear_hit(hit_dir):
+						cov_eff *= ArmorProfiles.REAR_COVERAGE_MULT
+					if cov_eff >= 1.0 or randf() < cov_eff:
+						plate_hit = true
+					else:
+						stat_plate_skipped += 1
+			if plate_hit:
+				stat_plate_blocked += 1
 				torso_plate_left -= 1
 				suppression = clampf(suppression + 0.55, 0.0, 1.0)
 				stumble_timer = maxf(stumble_timer, 0.25)
@@ -776,6 +1066,18 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 	_update_overhead_ui()
 
 
+## True when the round travelled roughly the way the bot faces (hit from behind / the flank).
+func _is_rear_hit(hit_dir: Vector3) -> bool:
+	var facing := -global_basis.z
+	facing.y = 0.0
+	var travel := hit_dir
+	travel.y = 0.0
+	if facing.length_squared() < 0.0001 or travel.length_squared() < 0.0001:
+		return false
+	var from_dir := -travel.normalized()
+	return rad_to_deg(facing.normalized().angle_to(from_dir)) > ArmorProfiles.REAR_ANGLE_DEG
+
+
 func _classify_hit_part(hit_pos: Vector3) -> BodyPart:
 	var local_pt := _visual_root.to_local(hit_pos)
 	var h := local_pt.y
@@ -820,6 +1122,9 @@ func _drop_weapon_with_physics(impulse_dir: Vector3 = Vector3.ZERO) -> void:
 
 func _die(killer: Node) -> void:
 	state = State.DEAD
+	stat_death_cause = _last_death_cause
+	stat_lifetime = _alive_time
+	_registry.erase(self)
 	is_in_cover = false
 	bleeding = false
 	_treating_ally = false
@@ -845,6 +1150,17 @@ func _die(killer: Node) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if PROFILE:
+		var t_all := Time.get_ticks_usec()
+		_physics_tick(delta)
+		_pf("bot_total", t_all)
+	else:
+		_physics_tick(delta)
+
+
+func _physics_tick(delta: float) -> void:
+	if state != State.DEAD:
+		_alive_time += delta
 	if state == State.DEAD:
 		if _animator:
 			_animator.update(
@@ -877,6 +1193,10 @@ func _physics_process(delta: float) -> void:
 			_notify_body_hit(_last_attacker, "BLEEDOUT", "Succumbed to wound!")
 			_die(_last_attacker)
 			return
+
+	if dormant and opt_level >= 6:
+		_dormant_tick(delta)
+		return
 
 	_update_bandage(delta)
 	_update_medic_aid(delta)
@@ -927,25 +1247,107 @@ func _physics_process(delta: float) -> void:
 
 	_recoil_offset = lerpf(_recoil_offset, 0.0, clampf(delta * 18.0, 0.0, 1.0))
 
+	var t0 := 0
 	if ready_hold_mode:
-		_update_perception()
+		if opt_level >= 2:
+			_ready_percept_timer -= delta
+			if _ready_percept_timer <= 0.0:
+				_ready_percept_timer = randf_range(0.4, 0.6)
+				_update_perception()
+		else:
+			_update_perception()
 		if _has_intel:
 			_face_towards(_last_known_enemy_pos, delta)
+		if PROFILE:
+			t0 = Time.get_ticks_usec()
 		_update_posture(delta)
-		_update_overhead_ui()
+		if PROFILE:
+			_pf("posture", t0)
+			t0 = Time.get_ticks_usec()
+		_tick_overhead_ui(delta)
+		if PROFILE:
+			_pf("overhead_ui", t0)
+			t0 = Time.get_ticks_usec()
 		_update_tactical_aim_line()
+		if PROFILE:
+			_pf("aim_line", t0)
 		return
 
 	_rethink_timer -= delta
 	if _rethink_timer <= 0.0:
 		_rethink_timer = randf_range(0.30, 0.55)
+		if PROFILE:
+			t0 = Time.get_ticks_usec()
 		_evaluate_tactics()
+		if PROFILE:
+			_pf("evaluate_tactics", t0)
 
+	if PROFILE:
+		t0 = Time.get_ticks_usec()
 	_process_movement(delta)
+	if PROFILE:
+		_pf("movement", t0)
+		t0 = Time.get_ticks_usec()
 	_process_combat(delta)
+	if PROFILE:
+		_pf("combat", t0)
+		t0 = Time.get_ticks_usec()
 	_update_posture(delta)
-	_update_overhead_ui()
+	if PROFILE:
+		_pf("posture", t0)
+		t0 = Time.get_ticks_usec()
+	_tick_overhead_ui(delta)
+	if PROFILE:
+		_pf("overhead_ui", t0)
+		t0 = Time.get_ticks_usec()
 	_update_tactical_aim_line()
+	if PROFILE:
+		_pf("aim_line", t0)
+
+
+## Dormant bots do almost nothing: slow idle pose update, occasional cheap proximity check for wake-up.
+func _dormant_tick(delta: float) -> void:
+	_recoil_offset = lerpf(_recoil_offset, 0.0, clampf(delta * 18.0, 0.0, 1.0))
+	_dormant_scan_timer -= delta
+	if _dormant_scan_timer <= 0.0:
+		_dormant_scan_timer = randf_range(0.4, 0.6)
+		var r2 := DORMANT_PROXIMITY_WAKE_RADIUS * DORMANT_PROXIMITY_WAKE_RADIUS
+		for node in _registry:
+			var other := node as SquadBot
+			if other.team != team and other.state != State.DEAD and global_position.distance_squared_to(other.global_position) <= r2:
+				wake()
+				return
+	var t0 := Time.get_ticks_usec() if PROFILE else 0
+	_update_posture(delta)
+	if PROFILE:
+		_pf("posture", t0)
+	_tick_overhead_ui(delta)
+
+
+func _tick_overhead_ui(delta: float) -> void:
+	if ui_lod_dist <= 0.0 or opt_level < 7 or _status_label == null:
+		_update_overhead_ui()
+		return
+	_ui_timer -= delta
+	if _ui_timer > 0.0:
+		return
+	_ui_timer = 0.2
+	var ui_node := _status_label.get_parent() as Node3D
+	var cam := _camera()
+	var far := cam != null and global_position.distance_squared_to(cam.global_position) > ui_lod_dist * ui_lod_dist
+	if ui_node:
+		ui_node.visible = not far and state != State.DEAD
+	if not far:
+		_update_overhead_ui()
+
+
+func _camera() -> Camera3D:
+	var f := Engine.get_physics_frames()
+	if f != _cam_frame or _cam_ref == null or not is_instance_valid(_cam_ref):
+		_cam_frame = f
+		var vp := get_viewport()
+		_cam_ref = vp.get_camera_3d() if vp else null
+	return _cam_ref
 
 
 func _update_bandage(delta: float) -> void:
@@ -1004,7 +1406,7 @@ func _update_medic_aid(delta: float) -> void:
 
 	var patient: SquadBot = null
 	if coord:
-		patient = coord.claim_wounded_ally(self, get_tree().get_nodes_in_group("squad_bots")) as SquadBot
+		patient = coord.claim_wounded_ally(self, get_all_bots(get_tree())) as SquadBot
 	if patient == null or not is_instance_valid(patient) or not patient.is_alive() or not patient.bleeding:
 		_treating_ally = false
 		_assist_target = null
@@ -1067,7 +1469,7 @@ func _try_throw_flashbang() -> bool:
 	if not target_dug_in:
 		return false
 
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	for node in get_all_bots(get_tree()):
 		if node is SquadBot and (node as SquadBot).team == team and (node as SquadBot).is_alive():
 			if (node as SquadBot).global_position.distance_to(target_pos) < 3.6:
 				return false
@@ -1295,7 +1697,7 @@ func _pick_search_cover() -> CoverPoint:
 		if _avoid_cover != null and cp == _avoid_cover:
 			continue
 		var dist_me := global_position.distance_to(cp.global_position)
-		if dist_me < 4.0:
+		if dist_me < 4.0 or dist_me > cover_search_radius:
 			continue
 		var visited_pen := 0.0
 		for vp in _visited_search_pts:
@@ -1414,6 +1816,7 @@ func _on_nav_velocity_computed(safe_velocity: Vector3) -> void:
 
 func _process_combat(delta: float) -> void:
 	_assisting_suppress = false
+	_reaction_timer = maxf(0.0, _reaction_timer - delta)
 	if bandaging or _treating_ally:
 		return
 	if disarmed or stumble_timer > 0.0 or stun_timer > 0.0:
@@ -1439,6 +1842,8 @@ func _process_combat(delta: float) -> void:
 
 	if not _has_intel:
 		return
+	if reaction_max > 0.0:
+		_update_reaction_timer()
 
 	var dist_to_threat := global_position.distance_to(_last_known_enemy_pos)
 	# Stay ducked behind cover while bleeding or pinned so suppression drops & bandaging can run
@@ -1494,7 +1899,7 @@ func _process_combat(delta: float) -> void:
 		aim_pos = suppress_ref + Vector3(0.0, 1.25, 0.0)
 	_face_towards(aim_pos, delta)
 
-	if _burst_pause > 0.0:
+	if _burst_pause > 0.0 or _reaction_timer > 0.0:
 		return
 
 	# Wait for weapon to rise above low cover before firing
@@ -1522,6 +1927,20 @@ func _process_combat(delta: float) -> void:
 		if _burst_remaining <= 0:
 			_burst_shots_fired = 0
 			_burst_pause = (randf_range(0.45, 0.85) + suppression * 0.40) * PAUSE_TEMPO
+
+
+## Phase 2a: delay between acquiring a NEW target and the first shot. Re-armed when the target changes to another
+## bot (target gone/dead, or a different bot after >= 3 s so score flip-flopping cannot lock the bot out of firing).
+func _update_reaction_timer() -> void:
+	if _target_enemy == _reaction_target:
+		return
+	var prev_gone := _reaction_target == null or not is_instance_valid(_reaction_target) or not _reaction_target.is_alive()
+	_reaction_target = _target_enemy
+	if _target_enemy == null:
+		return
+	if prev_gone or _alive_time - _reaction_stamp >= 3.0:
+		_reaction_timer = randf_range(reaction_min, reaction_max)
+		_reaction_stamp = _alive_time
 
 
 ## Reload when it is safe and the magazine is getting low, instead of waiting to run dry mid-burst.
@@ -1585,10 +2004,10 @@ func _finish_reload() -> void:
 
 func _switch_to_sidearm() -> void:
 	using_sidearm = true
-	weapon_model = "pistol"
+	weapon_model = sidearm_model
 	_apply_weapon_stats()
 	_setup_ammunition()
-	_attach_weapon_model("pistol")
+	_attach_weapon_model(sidearm_model)
 	_burst_remaining = 0
 	_burst_pause = maxf(_burst_pause, 0.45)
 	_log_event("sidearm_drawn", {"ammo": ammo, "spare_mags": spare_mags.size()})
@@ -1641,7 +2060,7 @@ func _fire_one_round(aim_pos: Vector3, direct_los: bool) -> void:
 		)
 
 	if _vfx_parent:
-		ImpactVFX.spawn(_vfx_parent, origin, first_dir, ImpactVFX.Kind.MUZZLE_FLASH)
+		ImpactVFX.spawn(_vfx_parent, origin, first_dir, ImpactVFX.Kind.MUZZLE_FLASH, Color(1.0, 0.72, 0.25), 0.3 if bool(_weapon_spec.get("suppressed", false)) else 1.0)
 	_recoil_offset = 0.065
 	if _animator:
 		_animator.trigger_recoil()
@@ -1669,6 +2088,16 @@ func is_crouching_pose() -> bool:
 
 
 func _update_posture(delta: float) -> void:
+	if _animator and anim_lod_pacing and opt_level >= 8:
+		var interval := _animator.get_lod_interval()
+		if interval > 1 and not _animator.is_lod_forced():
+			_posture_accum += delta
+			_posture_skip += 1
+			if _posture_skip < interval:
+				return
+			delta = _posture_accum
+		_posture_skip = 0
+		_posture_accum = 0.0
 	var crouching := is_crouching_pose()
 
 	if _animator:
@@ -1696,10 +2125,13 @@ func _update_posture(delta: float) -> void:
 			else:
 				peek_vec = Vector2(1.0 if _strafe_offset >= 0.0 else -1.0, 0.0)
 		var arm_injury_level := clampf(arm_r_hits * 0.65 + arm_l_hits * 0.45, 0.0, 1.0)
-		var vp := get_viewport()
-		var cam := vp.get_camera_3d() if vp else null
+		var cam := _camera() if opt_level >= 1 else (get_viewport().get_camera_3d() if get_viewport() else null)
 		if cam:
-			_animator.set_lod_distance(global_position.distance_to(cam.global_position))
+			if anim_lod_pacing and opt_level >= 8 and not cam.is_position_in_frustum(global_position + Vector3(0.0, 1.0, 0.0)):
+				_animator.set_lod_distance(INF)
+			else:
+				_animator.set_lod_distance(global_position.distance_to(cam.global_position))
+		var t_anim := Time.get_ticks_usec() if PROFILE else 0
 		_animator.update(
 			delta,
 			local_vel,
@@ -1726,6 +2158,8 @@ func _update_posture(delta: float) -> void:
 			is_in_cover,
 			match_outcome
 		)
+		if PROFILE:
+			_pf("animator", t_anim)
 		if _muzzle_point:
 			var target_y := 0.42 if crawling else (0.94 if crouching else 1.38)
 			var target_z := -0.55 if using_sidearm else -0.88
@@ -1738,8 +2172,9 @@ func _update_posture(delta: float) -> void:
 	if _collider and _collider.shape is CapsuleShape3D:
 		var cap := _collider.shape as CapsuleShape3D
 		var target_h := 0.62 if crawling else (1.12 if crouching else 1.75)
-		cap.height = target_h
-		_collider.position.y = target_h * 0.5
+		if opt_level < 8 or not is_equal_approx(cap.height, target_h) or not is_equal_approx(_collider.position.y, target_h * 0.5):
+			cap.height = target_h
+			_collider.position.y = target_h * 0.5
 
 	if _status_label and _status_label.get_parent():
 		var ui_node := _status_label.get_parent() as Node3D
@@ -1817,7 +2252,13 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 
 
 func _enemy_pressuring_ally(enemy: SquadBot, injured_only: bool) -> bool:
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	if _press_valid:
+		var epos := enemy.global_position
+		for p in (_press_injured if injured_only else _press_all):
+			if epos.distance_to(p) <= 10.5:
+				return true
+		return false
+	for node in get_all_bots(get_tree()):
 		if not (node is SquadBot) or node == self:
 			continue
 		var ally := node as SquadBot
@@ -1831,19 +2272,40 @@ func _enemy_pressuring_ally(enemy: SquadBot, injured_only: bool) -> bool:
 
 
 func _update_perception() -> void:
+	if PROFILE:
+		var t_p := Time.get_ticks_usec()
+		_update_perception_impl()
+		_pf("perception", t_p)
+	else:
+		_update_perception_impl()
+
+
+func _update_perception_impl() -> void:
+	perception_calls += 1
 	var vis_best: SquadBot = null
 	var vis_score := -INF
 	var near_moving: SquadBot = null
 	var near_dist := 5.5
+	var cull := opt_level >= 3
+	var my_pos := global_position
+	var vr2 := vision_range * vision_range
+	_press_valid = false
 
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	for node in get_all_bots(get_tree()):
 		if not (node is SquadBot):
 			continue
 		var bot := node as SquadBot
-		if bot.team == team or not bot.is_alive():
+		if bot.team == team or bot.state == State.DEAD:
 			continue
+		if cull:
+			# Cheap rejection before anything expensive: out of sight range (horizontal) and not a close footstep.
+			var dv := bot.global_position - my_pos
+			if dv.x * dv.x + dv.z * dv.z > vr2 and dv.length_squared() > near_dist * near_dist:
+				continue
 		var dist := global_position.distance_to(bot.global_position)
 		if _can_see_enemy(bot):
+			if opt_level >= 5 and not _press_valid:
+				_build_pressure_lists()
 			var score := _score_visible_enemy(bot, dist)
 			if score > vis_score:
 				vis_score = score
@@ -1914,16 +2376,19 @@ func _update_perception() -> void:
 
 
 func _emit_gunshot_audio() -> void:
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	var radius := float(_weapon_spec.get("noise_radius", GUNSHOT_RADIUS))
+	var r2 := radius * radius
+	for node in get_all_bots(get_tree()):
 		if node is SquadBot:
 			var other := node as SquadBot
-			if other.team != team and other.is_alive() and global_position.distance_to(other.global_position) <= 34.0:
+			if other.team != team and other.state != State.DEAD and global_position.distance_squared_to(other.global_position) <= r2:
 				other.on_enemy_gunshot(self, global_position)
 
 
 func on_enemy_gunshot(shooter: SquadBot, sound_pos: Vector3) -> void:
 	if not is_alive() or shooter == null or not is_instance_valid(shooter):
 		return
+	wake()
 	_alert_timer = maxf(_alert_timer, 7.0)
 	if _has_visual_los:
 		return
@@ -1938,6 +2403,7 @@ func on_enemy_gunshot(shooter: SquadBot, sound_pos: Vector3) -> void:
 func on_incoming_fire(shooter: SquadBot) -> void:
 	if not is_alive() or shooter == null or not is_instance_valid(shooter):
 		return
+	wake()
 	_alert_timer = maxf(_alert_timer, 8.0)
 	if _has_visual_los:
 		return
@@ -1949,10 +2415,17 @@ func on_incoming_fire(shooter: SquadBot) -> void:
 
 
 func _broadcast_squad_intel(enemy: SquadBot, pos: Vector3) -> void:
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	var r2 := RADIO_RADIUS * RADIO_RADIUS
+	var wake_r2 := DORMANT_RADIO_WAKE_RADIUS * DORMANT_RADIO_WAKE_RADIUS
+	for node in get_all_bots(get_tree()):
 		if node is SquadBot and node != self:
 			var mate := node as SquadBot
-			if mate.team == team and mate.is_alive() and global_position.distance_to(mate.global_position) <= 28.0:
+			if mate.team != team or mate.state == State.DEAD:
+				continue
+			var d2 := global_position.distance_squared_to(mate.global_position)
+			if d2 <= r2:
+				if mate.dormant and d2 <= wake_r2:
+					mate.wake()
 				mate.on_squad_radio_callout(enemy, pos + Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5)))
 
 
@@ -1980,7 +2453,7 @@ func _pick_best_cover(threat_pos: Vector3, require_los: bool = false) -> CoverPo
 	var ally_positions: Array[Vector3] = []
 	var injured_positions: Array[Vector3] = []
 	var ally_dist_sum := 0.0
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	for node in get_all_bots(get_tree()):
 		if not (node is SquadBot) or node == self:
 			continue
 		var ally := node as SquadBot
@@ -2007,6 +2480,8 @@ func _pick_best_cover(threat_pos: Vector3, require_los: bool = false) -> CoverPo
 		if _avoid_cover != null and cp == _avoid_cover:
 			continue
 		var dist_from_me := global_position.distance_to(cp.global_position)
+		if dist_from_me > cover_search_radius:
+			continue
 		var dist_to_threat: float = cp.global_position.distance_to(threat_pos)
 		if dist_to_threat < min_cover_dist:
 			continue
@@ -2084,6 +2559,36 @@ func _cover_has_firing_lane(cp: CoverPoint, threat_pos: Vector3) -> bool:
 
 
 func _get_visible_aim_point(other: SquadBot) -> Dictionary:
+	if opt_level >= 4 and los_cache_frames > 0:
+		var frame := Engine.get_physics_frames()
+		var key := get_instance_id() * 2147483647 + other.get_instance_id()
+		var entry = _los_cache.get(key)
+		if entry != null and frame - int(entry[0]) <= los_cache_frames:
+			return {"has_los": entry[1], "aim_pos": other.global_position + Vector3(0.0, float(entry[2]), 0.0)}
+		var res := _get_visible_aim_point_raw(other)
+		if _los_cache.size() > 8000:
+			_los_cache.clear()
+		_los_cache[key] = [frame, res["has_los"], (res["aim_pos"] as Vector3).y - other.global_position.y]
+		return res
+	return _get_visible_aim_point_raw(other)
+
+
+func _build_pressure_lists() -> void:
+	_press_valid = true
+	_press_all = PackedVector3Array()
+	_press_injured = PackedVector3Array()
+	for node in get_all_bots(get_tree()):
+		if not (node is SquadBot) or node == self:
+			continue
+		var ally := node as SquadBot
+		if ally.team != team or ally.state == State.DEAD:
+			continue
+		_press_all.append(ally.global_position)
+		if ally.bleeding or ally.crawling or ally.abdomen_injured:
+			_press_injured.append(ally.global_position)
+
+
+func _get_visible_aim_point_raw(other: SquadBot) -> Dictionary:
 	var shooter_y := _firing_eye_height()
 	var from := global_position + Vector3(0.0, shooter_y, 0.0)
 	var precision := bool(_class_spec.get("precision_aim", false))
@@ -2117,6 +2622,7 @@ func _has_line_of_sight(other: SquadBot) -> bool:
 
 
 func _point_has_los_to(from: Vector3, to: Vector3) -> bool:
+	ray_count += 1
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.collision_mask = ENV_BIT
@@ -2153,7 +2659,10 @@ func _update_overhead_ui() -> void:
 			injury_tags.append("GUT HIT")
 
 		var state_txt := ""
-		if ready_hold_mode:
+		if dormant:
+			state_txt = " [DORMANT]"
+			_status_label.modulate = Color(0.62, 0.68, 0.80)
+		elif ready_hold_mode:
 			state_txt = " [READY]"
 			_status_label.modulate = Color(0.98, 0.92, 0.45)
 		elif _treating_ally:
@@ -2184,7 +2693,12 @@ func _update_overhead_ui() -> void:
 			_status_label.modulate = Color(0.92, 0.94, 0.98)
 
 		var ammo_txt := "NO AMMO" if out_of_ammo else ("%s%d/%d+%d" % ["[PISTOL] " if using_sidearm else "", ammo, mag_size, spare_mags.size()])
-		_status_label.text = "%s [%s]%s\n%s" % [bot_name, class_tag, state_txt, ammo_txt]
+		var gear_txt := ""
+		if loadout_mode == "raid" and team == 0:
+			gear_txt = "\nF%d S%d FB%d B%d%s" % [frags_left, smokes_left, flashbangs_left, breach_charges_left, " NVG" if has_nvg else ""]
+		var new_text := "%s [%s]%s\n%s%s" % [bot_name, class_tag, state_txt, ammo_txt, gear_txt]
+		if _status_label.text != new_text:
+			_status_label.text = new_text
 
 
 func _update_tactical_aim_line() -> void:

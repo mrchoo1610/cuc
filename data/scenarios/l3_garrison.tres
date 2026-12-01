@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CampConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/camp_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+preset_name = "L3 Garrison"
+seed = 1337
+camp_size = Vector2(60, 44)
+map_size = Vector2(120, 140)
+fence_type = "wall"
+gate_sides = PackedStringArray("S", "E")
+tower_count = 3
+barrack_count = 3
+has_hq = true
+enemy_count = 50
+vegetation_density = 0.6
+insertion_sides = PackedStringArray("S", "E")
+time_of_day = "dusk"
