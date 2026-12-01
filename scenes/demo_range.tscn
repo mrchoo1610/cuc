@@ -1,0 +1,93 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/demo_range.gd" id="1_range"]
+[ext_resource type="Script" path="res://scripts/core/tactical_camera.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/core/demo_manager.gd" id="3_dmgr"]
+[ext_resource type="Script" path="res://scripts/ui/battle_hud.gd" id="4_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_demo"]
+sky_top_color = Color(0.2, 0.37, 0.6, 1)
+sky_horizon_color = Color(0.7, 0.77, 0.84, 1)
+sky_curve = 0.09
+ground_bottom_color = Color(0.14, 0.16, 0.19, 1)
+ground_horizon_color = Color(0.47, 0.5, 0.54, 1)
+sun_angle_max = 22.0
+sun_curve = 0.08
+
+[sub_resource type="Sky" id="Sky_demo"]
+sky_material = SubResource("ProceduralSkyMaterial_demo")
+
+[sub_resource type="Environment" id="Environment_demo"]
+background_mode = 2
+sky = SubResource("Sky_demo")
+ambient_light_source = 3
+ambient_light_color = Color(0.65, 0.73, 0.84, 1)
+ambient_light_sky_contribution = 0.74
+ambient_light_energy = 0.58
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.02
+tonemap_white = 6.0
+ssao_enabled = true
+ssao_radius = 1.05
+ssao_intensity = 1.5
+ssao_power = 1.4
+glow_enabled = true
+glow_intensity = 0.42
+glow_bloom = 0.08
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.64, 0.71, 0.78, 1)
+fog_sun_scatter = 0.15
+fog_density = 0.0038
+fog_sky_affect = 0.25
+
+[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_demo"]
+
+[node name="DemoRangeScene" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_demo")
+camera_attributes = SubResource("CameraAttributesPractical_demo")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.492404, 0.413176, 0, 0.642788, 0.766044, -0.642788, -0.586824, 0.492404, 0, 18, 0)
+light_color = Color(1, 0.94, 0.86, 1)
+light_energy = 1.38
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.2
+shadow_blur = 1.6
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 65.0
+
+[node name="SkyFillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.766044, 0.321394, -0.55667, 0, 0.866025, 0.5, 0.642788, 0.383022, -0.663414, 0, 16, 0)
+light_color = Color(0.64, 0.78, 0.98, 1)
+light_energy = 0.32
+
+[node name="DemoRange" type="NavigationRegion3D" parent="."]
+script = ExtResource("1_range")
+
+[node name="Units" type="Node3D" parent="."]
+
+[node name="Projectiles" type="Node3D" parent="."]
+
+[node name="VFX" type="Node3D" parent="."]
+
+[node name="TacticalCamera" type="Node3D" parent="."]
+transform = Transform3D(0.965926, 0, 0.258819, 0, 1, 0, -0.258819, 0, 0.965926, 0, 0, 0)
+script = ExtResource("2_cam")
+
+[node name="PitchPivot" type="Node3D" parent="TacticalCamera"]
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0, 0)
+
+[node name="Camera3D" type="Camera3D" parent="TacticalCamera/PitchPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 14.5)
+fov = 45.0
+
+[node name="DemoManager" type="Node" parent="."]
+script = ExtResource("3_dmgr")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")

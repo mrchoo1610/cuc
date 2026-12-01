@@ -1,0 +1,87 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/squad_bot.gd" id="1_bot"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.36
+height = 1.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_torso"]
+size = Vector3(0.56, 0.72, 0.34)
+
+[sub_resource type="SphereMesh" id="SphereMesh_head"]
+radius = 0.21
+height = 0.42
+
+[sub_resource type="BoxMesh" id="BoxMesh_helmet"]
+size = Vector3(0.46, 0.24, 0.48)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rifle"]
+size = Vector3(0.1, 0.14, 0.88)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dark"]
+albedo_color = Color(0.16, 0.17, 0.2, 1)
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_aim"]
+size = Vector3(0.03, 0.03, 1.0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_aim"]
+shading_mode = 0
+transparency = 1
+albedo_color = Color(1, 0.9, 0.3, 0.45)
+
+[node name="SquadBot" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_bot")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.85
+target_desired_distance = 0.75
+avoidance_enabled = true
+radius = 0.45
+neighbor_distance = 3.5
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="PlaceholderRig" type="Node3D" parent="VisualRoot"]
+
+[node name="Torso" type="MeshInstance3D" parent="VisualRoot/PlaceholderRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+mesh = SubResource("BoxMesh_torso")
+
+[node name="Head" type="MeshInstance3D" parent="VisualRoot/PlaceholderRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.44, 0)
+mesh = SubResource("SphereMesh_head")
+
+[node name="Helmet" type="MeshInstance3D" parent="VisualRoot/PlaceholderRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, 0)
+mesh = SubResource("BoxMesh_helmet")
+
+[node name="Rifle" type="MeshInstance3D" parent="VisualRoot/PlaceholderRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 1.2, -0.34)
+mesh = SubResource("BoxMesh_rifle")
+surface_material_override/0 = SubResource("StandardMaterial3D_dark")
+
+[node name="MuzzlePoint" type="Marker3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 1.27, -0.94)
+
+[node name="OverheadUI" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.08, 0)
+
+[node name="StatusLabel" type="Label3D" parent="OverheadUI"]
+billboard = 1
+text = "Alpha-1 (R)"
+font_size = 28
+outline_size = 6
+
+[node name="TacticalAimLine" type="MeshInstance3D" parent="."]
+visible = false
+cast_shadow = 0
+mesh = SubResource("BoxMesh_aim")
+surface_material_override/0 = SubResource("StandardMaterial3D_aim")
