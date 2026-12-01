@@ -6,6 +6,37 @@ extends NavigationRegion3D
 
 const PBRMaterials := preload("res://scripts/world/pbr_materials.gd")
 
+const GLB_GATE_ARCH := preload("res://assets/models/camp/camp_gate_arch.glb")
+const GLB_GATE_HUT := preload("res://assets/models/camp/camp_gate_hut.glb")
+const GLB_GATE_HUT_ROOF := preload("res://assets/models/camp/camp_gate_hut_roof.glb")
+const GLB_FENCE_PILLAR := preload("res://assets/models/camp/camp_fence_pillar.glb")
+const GLB_CHAIN_POST := preload("res://assets/models/camp/camp_fence_chain_post.glb")
+const GLB_TOWER_LEGS := preload("res://assets/models/camp/camp_watchtower_legs.glb")
+const GLB_TOWER_TOP := preload("res://assets/models/camp/camp_watchtower_top.glb")
+const GLB_TOWER_ROOF := preload("res://assets/models/camp/camp_watchtower_roof.glb")
+const GLB_TRUCK := preload("res://assets/models/camp/camp_military_truck.glb")
+const GLB_WRECK := preload("res://assets/models/camp/camp_wreck_car.glb")
+const GLB_SANDBAG := preload("res://assets/models/camp/camp_sandbag_wall.glb")
+const GLB_BARREL := preload("res://assets/models/camp/camp_barrel.glb")
+const GLB_AMMO_CRATE := preload("res://assets/models/camp/camp_ammo_crate.glb")
+const GLB_BARRACK_ROOF := preload("res://assets/models/camp/camp_barrack_roof.glb")
+const GLB_HQ_ROOF := preload("res://assets/models/camp/camp_hq_roof.glb")
+const GLB_WALL_WINDOW := preload("res://assets/models/camp/camp_wall_window.glb")
+const GLB_BARRACK_BED := preload("res://assets/models/camp/camp_barrack_bed.glb")
+const GLB_HQ_DESK := preload("res://assets/models/camp/camp_hq_desk.glb")
+const GLB_TREE_PINE := preload("res://assets/models/camp/camp_tree_pine.glb")
+const GLB_TREE_BROAD := preload("res://assets/models/camp/camp_tree_broad.glb")
+const GLB_BUSH := preload("res://assets/models/camp/camp_bush.glb")
+const GLB_ROCK := preload("res://assets/models/camp/camp_rock.glb")
+const GLB_DOOR_FRAME := preload("res://assets/models/camp/camp_door_frame.glb")
+const GLB_JERSEY_BARRIER := preload("res://assets/models/camp/camp_jersey_barrier.glb")
+const GLB_CONCERTINA_WIRE := preload("res://assets/models/camp/camp_concertina_wire.glb")
+const GLB_HELIPAD := preload("res://assets/models/camp/camp_helipad.glb")
+const GLB_HELICOPTER := preload("res://assets/models/camp/camp_helicopter.glb")
+const GLB_HUMVEE := preload("res://assets/models/camp/camp_humvee.glb")
+const GLB_HESCO_FUEL := preload("res://assets/models/camp/camp_hesco_fuel.glb")
+const GLB_TOWER_STAIRS := preload("res://assets/models/camp/camp_tower_stairs.glb")
+
 signal camp_ready
 
 const ENV_LAYER := 1
@@ -307,6 +338,29 @@ func _add_vis_box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) ->
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
+
+
+func _spawn_glb(scene: PackedScene, parent: Node3D, pos: Vector3, rot_y: float = 0.0, scale_vec: Vector3 = Vector3.ONE, node_name: String = "") -> Node3D:
+	var inst := scene.instantiate() as Node3D
+	if not node_name.is_empty():
+		inst.name = node_name
+	inst.position = pos
+	inst.rotation.y = rot_y
+	inst.scale = scale_vec
+	PBRMaterials.enhance_imported_materials(inst, 0.35)
+	parent.add_child(inst)
+	return inst
+
+
+func _add_accent_light(parent: Node3D, pos: Vector3, col: Color, energy: float = 1.5, light_range: float = 12.0) -> void:
+	var light := OmniLight3D.new()
+	light.position = pos
+	light.light_color = col
+	light.light_energy = energy
+	light.omni_range = light_range
+	light.omni_attenuation = 1.35
+	light.shadow_enabled = false
+	parent.add_child(light)
 
 
 func _add_static_box(node_name: String, pos: Vector3, size: Vector3, mat: Material, rot_y: float = 0.0, visual: bool = true, parent: Node3D = null) -> StaticBody3D:
@@ -627,6 +681,9 @@ func _build_fence() -> void:
 			var gp: Vector3 = (gate_by_side[side] as Dictionary)["pos"]
 			holes.append(Vector2(gp.x if along_x else gp.z, GATE_W))
 		var label := "Fence%s" % side
+		var outward := -_inward(side)
+		var post_yaw := atan2(-outward.x, -outward.z)
+		var fh_scale := fh / 2.2
 		if chain:
 			_wall_run(label, along_x, sd["fixed"], sd["a"], sd["b"], col_t, col_h, holes, null, 1)
 			_wall_run(label + "Mesh", along_x, sd["fixed"], sd["a"], sd["b"], 0.04, fh, holes, _mat_mesh, 2)
@@ -637,21 +694,33 @@ func _build_fence() -> void:
 				var c: float = float(sd["a"]) + float(i) * span / float(maxi(count, 1))
 				if not holes.is_empty() and absf(c - (holes[0] as Vector2).x) < GATE_W * 0.5 - 0.05:
 					continue
-				var ppos := Vector3(c, fh * 0.5, sd["fixed"]) if along_x else Vector3(sd["fixed"], fh * 0.5, c)
-				var post := MeshInstance3D.new()
-				var pm := CylinderMesh.new()
-				pm.top_radius = 0.07
-				pm.bottom_radius = 0.07
-				pm.height = fh + 0.1
-				pm.radial_segments = 6
-				post.mesh = pm
-				post.material_override = _mat_metal
-				post.position = ppos
-				_geometry_root.add_child(post)
+				var ppos := Vector3(c, 0.0, sd["fixed"]) if along_x else Vector3(sd["fixed"], 0.0, c)
+				_spawn_glb(GLB_CHAIN_POST, _geometry_root, ppos, post_yaw, Vector3(1.0, fh_scale, 1.0), "%s_Post_%d" % [label, i])
+			for i in range(count):
+				var wc: float = float(sd["a"]) + (float(i) + 0.5) * span / float(maxi(count, 1))
+				if not holes.is_empty() and absf(wc - (holes[0] as Vector2).x) < GATE_W * 0.5 + 1.6:
+					continue
+				var wbase := Vector3(wc, fh + 0.02, sd["fixed"]) if along_x else Vector3(sd["fixed"], fh + 0.02, wc)
+				var wrot := 0.0 if along_x else PI * 0.5
+				_spawn_glb(GLB_CONCERTINA_WIRE, _geometry_root, wbase + outward * 0.22, wrot, Vector3(span / float(maxi(count, 1)) / 4.0, 1.0, 1.0))
 		else:
 			_wall_run(label, along_x, sd["fixed"], sd["a"], sd["b"], col_t, col_h, holes, _mat_wall, 0)
 			_wall_run(label + "Cap", along_x, sd["fixed"], sd["a"], sd["b"], col_t + 0.16, 0.14, holes, _mat_metal, 2)
-			# Cap sits on top: shift visual cap up by re-adding at height (visual-only run uses y = h/2 = 0.07), so raise it.
+			var span_w: float = float(sd["b"]) - float(sd["a"])
+			var count_w := int(span_w / 4.0)
+			for i in range(count_w + 1):
+				var cw: float = float(sd["a"]) + float(i) * span_w / float(maxi(count_w, 1))
+				if not holes.is_empty() and absf(cw - (holes[0] as Vector2).x) < GATE_W * 0.5 + 0.35:
+					continue
+				var wpos := Vector3(cw, 0.0, sd["fixed"]) if along_x else Vector3(sd["fixed"], 0.0, cw)
+				_spawn_glb(GLB_FENCE_PILLAR, _geometry_root, wpos, post_yaw, Vector3(1.0, fh_scale, 1.0), "%s_Pillar_%d" % [label, i])
+			for i in range(count_w):
+				var ww: float = float(sd["a"]) + (float(i) + 0.5) * span_w / float(maxi(count_w, 1))
+				if not holes.is_empty() and absf(ww - (holes[0] as Vector2).x) < GATE_W * 0.5 + 1.8:
+					continue
+				var wbase2 := Vector3(ww, fh + 0.14, sd["fixed"]) if along_x else Vector3(sd["fixed"], fh + 0.14, ww)
+				var wrot2 := 0.0 if along_x else PI * 0.5
+				_spawn_glb(GLB_CONCERTINA_WIRE, _geometry_root, wbase2, wrot2, Vector3(span_w / float(maxi(count_w, 1)) / 4.0, 1.0, 1.0))
 	# Raise cap visuals (they were created at y = 0.07): move all "...Cap_*" nodes to fence top.
 	if not chain:
 		for child in _geometry_root.get_children():
@@ -674,17 +743,32 @@ func _build_gate(g: Dictionary) -> void:
 	var inward: Vector3 = g["inward"]
 	var along: Vector3 = g["along"]
 	var outward := -inward
-	# Chòi gác 2x2x2.4 cạnh cổng (phía trong hàng rào)
+	var gate_yaw := atan2(-inward.x, -inward.z)
+	# Cổng chào + barie nâng hạ (Blender GLB)
+	_spawn_glb(GLB_GATE_ARCH, _geometry_root, gp, gate_yaw, Vector3.ONE, "GateArch_%s" % g["side"])
+	_add_accent_light(_geometry_root, gp + Vector3(0.0, 3.2, 0.0), Color(1.0, 0.84, 0.58), 1.4, 11.0)
+	# Ụ bê tông Jersey Barrier xếp thành chốt kiểm soát zic-zac (chicane) hợp lý trước cổng
+	for jb in [
+		{"pos": gp + outward * 3.0 - along * 1.1, "yaw": gate_yaw},
+		{"pos": gp + outward * 6.0 + along * 1.1, "yaw": gate_yaw},
+		{"pos": gp + outward * 4.5 - along * 2.7, "yaw": gate_yaw + PI * 0.5},
+		{"pos": gp + outward * 4.5 + along * 2.7, "yaw": gate_yaw + PI * 0.5},
+	]:
+		var bpos: Vector3 = jb["pos"]
+		var byaw: float = jb["yaw"]
+		var bsize := Vector3(2.6, 0.9, 0.65)
+		var bbody := _add_static_box("JerseyBarrier", Vector3(bpos.x, bsize.y * 0.5, bpos.z), bsize, null, byaw, false)
+		_spawn_glb(GLB_JERSEY_BARRIER, bbody, Vector3(0.0, -bsize.y * 0.5, 0.0))
+		_cover_around_box(Vector3(bpos.x, 0.0, bpos.z), bsize, byaw, CoverPoint.CoverType.LOW)
+	# Chòi gác 2x2x2.4 cạnh cổng (phía trong hàng rào): giữ collider hộp, thay visual bằng GLB + mái tách rời
 	var hut_c := gp + along * 3.8 + inward * 1.5
 	hut_c.y = 1.2
-	_add_static_box("GateHut", hut_c, Vector3(2.0, 2.4, 2.0), _mat_barrack)
-	_add_vis_box(_roof_root, hut_c + Vector3(0, 1.35, 0), Vector3(2.6, 0.2, 2.6), _mat_roof)
+	_add_static_box("GateHut", hut_c, Vector3(2.0, 2.4, 2.0), null, 0.0, false)
+	var hut_base := Vector3(hut_c.x, 0.0, hut_c.z)
+	_spawn_glb(GLB_GATE_HUT, _geometry_root, hut_base, gate_yaw, Vector3.ONE, "GateHutVisual_%s" % g["side"])
+	_spawn_glb(GLB_GATE_HUT_ROOF, _roof_root, hut_base, gate_yaw, Vector3.ONE, "GateHutRoof_%s" % g["side"])
 	_solid_rects.append(Rect2(hut_c.x - 1.0, hut_c.z - 1.0, 2.0, 2.0))
 	_cover_around_box(Vector3(hut_c.x, 0.0, hut_c.z), Vector3(2.0, 2.4, 2.0), 0.0, CoverPoint.CoverType.HIGH)
-	# Barie (visual): cột + cần gạt dựng đứng
-	var post := _add_vis_box(_geometry_root, gp - along * 2.3 + Vector3(0, 0.6, 0), Vector3(0.2, 1.2, 0.2), _mat_hazard)
-	post.name = "GateBarrierPost"
-	_add_vis_box(_geometry_root, gp - along * 2.3 + Vector3(0, 2.0, 0), Vector3(0.1, 1.6, 0.1), _mat_hazard)
 	# Cover LOW hai bên cổng, trong & ngoài
 	for s in [-1.0, 1.0]:
 		var lat: Vector3 = along * (s * 2.9)
@@ -703,16 +787,17 @@ func _build_towers() -> void:
 		var c: Vector2 = corners[i]
 		var px := cc.x + c.x * (_hw - 2.7)
 		var pz := cc.z + c.y * (_hd - 2.7)
-		_add_static_box("TowerPlatform%d" % i, Vector3(px, h * 0.5, pz), Vector3(TOWER_SIZE, h, TOWER_SIZE), _mat_wood)
-		# Lan can 1m trên 3 cạnh (cạnh hướng vào trong trại là chân dốc)
-		_add_static_box("TowerRailOut%d" % i, Vector3(px + c.x * 1.45, h + 0.5, pz), Vector3(0.1, 1.0, TOWER_SIZE), _mat_metal)
-		_add_static_box("TowerRailA%d" % i, Vector3(px, h + 0.5, pz + 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), _mat_metal)
-		_add_static_box("TowerRailB%d" % i, Vector3(px, h + 0.5, pz - 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), _mat_metal)
-		# Mái chòi (visual)
-		for dx in [-1.3, 1.3]:
-			for dz in [-1.3, 1.3]:
-				_add_vis_box(_roof_root, Vector3(px + dx, h + 1.2, pz + dz), Vector3(0.12, 2.4, 0.12), _mat_wood)
-		_add_vis_box(_roof_root, Vector3(px, h + 2.5, pz), Vector3(3.6, 0.18, 3.6), _mat_roof)
+		# Collider-only platform & rails to preserve exact NavMesh and ballistics
+		_add_static_box("TowerPlatform%d" % i, Vector3(px, h * 0.5, pz), Vector3(TOWER_SIZE, h, TOWER_SIZE), null, 0.0, false)
+		_add_static_box("TowerRailOut%d" % i, Vector3(px + c.x * 1.45, h + 0.5, pz), Vector3(0.1, 1.0, TOWER_SIZE), null, 0.0, false)
+		_add_static_box("TowerRailA%d" % i, Vector3(px, h + 0.5, pz + 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
+		_add_static_box("TowerRailB%d" % i, Vector3(px, h + 0.5, pz - 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
+		# Blender Watchtower visuals (open -X side rotated to face camp interior / ramp)
+		var tower_yaw := 0.0 if c.x > 0.0 else PI
+		_spawn_glb(GLB_TOWER_LEGS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerLegs_%d" % i)
+		_spawn_glb(GLB_TOWER_TOP, _geometry_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerTop_%d" % i)
+		_spawn_glb(GLB_TOWER_ROOF, _roof_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerRoof_%d" % i)
+		_add_accent_light(_roof_root, Vector3(px + c.x * 2.1, h + 2.5, pz), Color(1.0, 0.88, 0.65), 1.8, 15.0)
 		# Ramp ≤ 35°: đi dọc hàng rào, từ giữa trại lên sàn
 		var ang := deg_to_rad(RAMP_DEG)
 		var run := h / tan(ang)
@@ -724,8 +809,9 @@ func _build_towers() -> void:
 		var cx := mid_x + asc * sin(ang) * thick * 0.5
 		var cy := h * 0.5 - cos(ang) * thick * 0.5
 		var hyp := sqrt(run * run + h * h) + 0.2
-		var ramp := _add_static_box("TowerRamp%d" % i, Vector3(cx, cy, pz), Vector3(hyp, thick, ramp_w), _mat_wood)
+		var ramp := _add_static_box("TowerRamp%d" % i, Vector3(cx, cy, pz), Vector3(hyp, thick, ramp_w), null, 0.0, false)
 		ramp.rotation.z = asc * ang
+		_spawn_glb(GLB_TOWER_STAIRS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerStairs_%d" % i)
 		var bottom_x := pie - asc * run
 		_solid_rects.append(Rect2(minf(px + asc * 1.5, bottom_x) - 0.5, pz - ramp_w * 0.5, absf(px + asc * 1.5 - bottom_x) + 1.0, ramp_w))
 		# HIGH cover trên sàn, hướng ra ngoài
@@ -771,12 +857,8 @@ func _build_buildings() -> void:
 func _sandbag_wall(pos: Vector3, along_z: bool) -> void:
 	var size := Vector3(3.0, 0.9, 0.8)
 	var rot := PI * 0.5 if along_z else 0.0
-	var body := _add_static_box("SandbagWall", Vector3(pos.x, size.y * 0.5, pos.z), size, _mat_sandbag, rot)
-	# bag courses (visual)
-	for r in 3:
-		for k in 4:
-			var bag := _add_vis_box(body, Vector3(-1.1 + 0.73 * k + (0.18 if r % 2 == 1 else 0.0), -0.3 + 0.3 * r, 0.0), Vector3(0.7, 0.28, 0.82), _mat_sandbag)
-			bag.scale = Vector3(1, 1, 1)
+	var body := _add_static_box("SandbagWall", Vector3(pos.x, size.y * 0.5, pos.z), size, null, rot, false)
+	_spawn_glb(GLB_SANDBAG, body, Vector3(0.0, -size.y * 0.5, 0.0))
 	var fp := Rect2(pos.x - size.x * 0.5, pos.z - size.z * 0.5, size.x, size.z) if not along_z else Rect2(pos.x - size.z * 0.5, pos.z - size.x * 0.5, size.z, size.x)
 	_solid_rects.append(fp)
 	_cover_around_box(Vector3(pos.x, 0.0, pos.z), size, rot, CoverPoint.CoverType.LOW)
@@ -784,6 +866,7 @@ func _sandbag_wall(pos: Vector3, along_z: bool) -> void:
 
 func _add_door(pos: Vector3, normal: Vector3) -> int:
 	_door_list.append({"pos": pos, "normal": normal})
+	_spawn_glb(GLB_DOOR_FRAME, _geometry_root, pos, atan2(-normal.x, -normal.z))
 	# HIGH cover bên khung cửa (trong & ngoài)
 	var lateral := Vector3(-normal.z, 0.0, normal.x)
 	for s in [-1.0, 1.0]:
@@ -848,11 +931,17 @@ func _build_barrack(idx: int, center: Vector3) -> void:
 		for k in [-1, 0, 1]:
 			var bx: float = cx + float(k) * 1.7
 			var bz := z0 + 0.15 + 1.0
-			var bed := _add_static_box("Bed", Vector3(bx, 0.25, bz), Vector3(0.9, 0.5, 2.0), _mat_fabric)
-			_add_vis_box(bed, Vector3(0, -0.12, 0), Vector3(0.94, 0.2, 2.04), _mat_wood)
+			var bed := _add_static_box("Bed", Vector3(bx, 0.25, bz), Vector3(0.9, 0.5, 2.0), null, 0.0, false)
+			_spawn_glb(GLB_BARRACK_BED, bed, Vector3(0.0, -0.25, 0.0), PI)
 			_beds.append({"room": rid, "rect": Rect2(bx - 0.45, bz - 1.0, 0.9, 2.0)})
 
-	_add_vis_box(_roof_root, Vector3(center.x, BUILDING_H + 0.15, center.z), Vector3(BARRACK_SIZE.x + 0.7, 0.3, BARRACK_SIZE.y + 0.7), _mat_roof)
+	# Cửa sổ trang trí trên tường bắc & mặt tường nam không có cửa
+	for wx in [center.x - 3.0, center.x + 3.0]:
+		_spawn_glb(GLB_WALL_WINDOW, _geometry_root, Vector3(wx, 1.65, z0), 0.0)
+	var solid_south_x := (center.x + x1) * 0.5 if end_east else (x0 + center.x) * 0.5
+	_spawn_glb(GLB_WALL_WINDOW, _geometry_root, Vector3(solid_south_x, 1.65, z1), 0.0)
+
+	_spawn_glb(GLB_BARRACK_ROOF, _roof_root, Vector3(center.x, BUILDING_H, center.z), 0.0, Vector3.ONE, "%s_Roof" % bid)
 	_solid_rects.append(Rect2(x0 - 0.2, z0 - 0.2, BARRACK_SIZE.x + 0.4, BARRACK_SIZE.y + 0.4))
 	_building_centers.append(center)
 
@@ -894,12 +983,19 @@ func _build_hq(center: Vector3) -> void:
 	# Bàn làm việc trong mỗi phòng (collider thấp)
 	for rid in _hq_room_ids:
 		var rr: Rect2 = _room_info[rid]["rect"]
-		var back_z := rr.position.y + 0.9 if rid in ["HQ_R0", "HQ_R1"] else rr.end.y - 0.9
-		var desk := _add_static_box("Desk", Vector3(rr.get_center().x, 0.4, back_z), Vector3(1.8, 0.8, 0.7), _mat_wood)
+		var north_side := rid in ["HQ_R0", "HQ_R1"]
+		var back_z := rr.position.y + 0.9 if north_side else rr.end.y - 0.9
+		var desk := _add_static_box("Desk", Vector3(rr.get_center().x, 0.4, back_z), Vector3(1.8, 0.8, 0.7), null, 0.0, false)
+		_spawn_glb(GLB_HQ_DESK, desk, Vector3(0.0, -0.4, 0.0), 0.0 if north_side else PI)
 		_beds.append({"room": rid, "rect": Rect2(rr.get_center().x - 0.9, back_z - 0.35, 1.8, 0.7)})
 		desk.name = "Desk"
 
-	_add_vis_box(_roof_root, Vector3(center.x, BUILDING_H + 0.15, center.z), Vector3(HQ_SIZE.x + 0.7, 0.3, HQ_SIZE.y + 0.7), _mat_roof)
+	# Cửa sổ trang trí mặt bắc & nam HQ
+	for wz in [z0, z1]:
+		for wx in [center.x - 4.0, center.x + 4.0]:
+			_spawn_glb(GLB_WALL_WINDOW, _geometry_root, Vector3(wx, 1.65, wz), 0.0)
+
+	_spawn_glb(GLB_HQ_ROOF, _roof_root, Vector3(center.x, BUILDING_H, center.z), 0.0, Vector3.ONE, "HQ_Roof")
 	_solid_rects.append(Rect2(x0 - 0.2, z0 - 0.2, HQ_SIZE.x + 0.4, HQ_SIZE.y + 0.4))
 	_building_centers.append(center)
 
@@ -933,13 +1029,33 @@ func _rect_free_in_yard(rect: Rect2) -> bool:
 func _build_yard_props() -> void:
 	var cc := _config.camp_center
 	var f := (_config.camp_size.x * _config.camp_size.y) / (60.0 * 44.0)
+	# FOB Zone 1: Hesco Fuel Depot (if space allows)
+	for _attempt in 30:
+		var fx := _rng.randf_range(cc.x - _hw + 5.5, cc.x + _hw - 5.5)
+		var fz := _rng.randf_range(cc.z - _hd + 5.5, cc.z + _hd - 5.5)
+		var frect := Rect2(fx - 2.7, fz - 2.3, 5.4, 4.6)
+		if _rect_free_in_yard(frect):
+			_solid_rects.append(frect)
+			_spawn_hesco_fuel(Vector3(fx, 0.0, fz))
+			break
+	# FOB Zone 2: Helipad + Helicopter (if space allows)
+	for _attempt in 30:
+		var hx := _rng.randf_range(cc.x - _hw + 6.5, cc.x + _hw - 6.5)
+		var hz := _rng.randf_range(cc.z - _hd + 6.5, cc.z + _hd - 6.5)
+		var hrect := Rect2(hx - 4.1, hz - 4.1, 8.2, 8.2)
+		if _rect_free_in_yard(hrect):
+			_solid_rects.append(hrect)
+			_spawn_helipad(Vector3(hx, 0.0, hz))
+			break
+
 	var counts := {
 		"crates": maxi(1, int(round(4.0 * f))),
 		"sandbag": maxi(1, int(round(4.0 * f))),
 		"truck": maxi(1, int(round(2.0 * f))),
+		"humvee": maxi(1, int(round(2.0 * f))),
 		"barrels": maxi(1, int(round(3.0 * f))),
 	}
-	for kind in ["truck", "crates", "sandbag", "barrels"]:
+	for kind in ["truck", "humvee", "crates", "sandbag", "barrels"]:
 		for _i in range(int(counts[kind])):
 			for _attempt in 40:
 				var px := _rng.randf_range(cc.x - _hw + 4.0, cc.x + _hw - 4.0)
@@ -953,20 +1069,41 @@ func _build_yard_props() -> void:
 				break
 
 
+func _spawn_hesco_fuel(pos: Vector3) -> void:
+	# U-shaped Hesco walls + tank colliders (open front +Z)
+	_add_static_box("HescoBack", pos + Vector3(0.0, 0.72, -1.65), Vector3(5.2, 1.44, 1.05), null, 0.0, false)
+	_add_static_box("HescoLeft", pos + Vector3(-2.05, 0.72, 0.30), Vector3(1.05, 1.44, 2.5), null, 0.0, false)
+	_add_static_box("HescoRight", pos + Vector3(2.05, 0.72, 0.30), Vector3(1.05, 1.44, 2.5), null, 0.0, false)
+	_add_static_box("FuelTank", pos + Vector3(-0.35, 0.75, -0.15), Vector3(2.3, 1.5, 1.35), null, 0.0, false)
+	_spawn_glb(GLB_HESCO_FUEL, _geometry_root, pos, 0.0)
+	_cover_around_box(pos, Vector3(5.2, 1.44, 4.4), 0.0, CoverPoint.CoverType.HIGH)
+
+
+func _spawn_helipad(pos: Vector3) -> void:
+	_spawn_glb(GLB_HELIPAD, _geometry_root, pos, 0.0)
+	var hyaw := _rng.randf_range(-0.35, 0.35)
+	var hsize := Vector3(2.2, 2.2, 5.2)
+	var body := _add_static_box("Helicopter", pos + Vector3(0.0, hsize.y * 0.5, 0.0), hsize, null, hyaw, false)
+	_spawn_glb(GLB_HELICOPTER, body, Vector3(0.0, -hsize.y * 0.5, 0.0))
+	_cover_around_box(pos, hsize, hyaw, CoverPoint.CoverType.LOW)
+
+
 func _prop_footprint(kind: String, p: Vector2, along_z: bool) -> Rect2:
 	var size := Vector2.ONE
 	match kind:
 		"truck":
-			size = Vector2(2.7, 6.0)
+			size = Vector2(2.7, 7.2)
+		"humvee":
+			size = Vector2(2.5, 4.9)
 		"crates":
 			size = Vector2(3.0, 2.4)
 		"sandbag":
 			size = Vector2(3.0, 0.8)
 		"barrels":
 			size = Vector2(1.6, 1.6)
-	if along_z and kind != "truck" and kind != "barrels":
+	if along_z and kind != "truck" and kind != "humvee" and kind != "barrels":
 		size = Vector2(size.y, size.x)
-	elif kind == "truck" and not along_z:
+	elif (kind == "truck" or kind == "humvee") and not along_z:
 		size = Vector2(size.y, size.x)
 	return Rect2(p.x - size.x * 0.5, p.y - size.y * 0.5, size.x, size.y)
 
@@ -975,11 +1112,16 @@ func _spawn_yard_prop(kind: String, pos: Vector3, along_z: bool) -> void:
 	match kind:
 		"truck":
 			var rot := 0.0 if along_z else PI * 0.5
-			var size := Vector3(2.5, 2.8, 6.0)
-			var body := _add_static_box("Truck", Vector3(pos.x, size.y * 0.5, pos.z), size, _mat_truck, rot)
-			_add_vis_box(body, Vector3(0, 0.9, -2.3), Vector3(2.4, 1.0, 1.4), _mat_metal) # cabin glass band
-			_add_vis_box(body, Vector3(0, -1.2, 0), Vector3(2.7, 0.4, 5.8), _mat_metal) # chassis
+			var size := Vector3(2.5, 2.75, 7.2)
+			var body := _add_static_box("Truck", Vector3(pos.x, size.y * 0.5, pos.z), size, null, rot, false)
+			_spawn_glb(GLB_TRUCK, body, Vector3(0.0, -size.y * 0.5, 0.0))
 			_cover_around_box(Vector3(pos.x, 0.0, pos.z), size, rot, CoverPoint.CoverType.HIGH)
+		"humvee":
+			var rot_h := 0.0 if along_z else PI * 0.5
+			var size_h := Vector3(2.3, 1.95, 4.8)
+			var body_h := _add_static_box("Humvee", Vector3(pos.x, size_h.y * 0.5, pos.z), size_h, null, rot_h, false)
+			_spawn_glb(GLB_HUMVEE, body_h, Vector3(0.0, -size_h.y * 0.5, 0.0))
+			_cover_around_box(Vector3(pos.x, 0.0, pos.z), size_h, rot_h, CoverPoint.CoverType.HIGH)
 		"crates":
 			var offs := [Vector2(-1.0, -0.5), Vector2(0.2, -0.5), Vector2(-0.4, 0.7)]
 			var rot2 := PI * 0.5 if along_z else 0.0
@@ -987,7 +1129,8 @@ func _spawn_yard_prop(kind: String, pos: Vector3, along_z: bool) -> void:
 			for o in offs:
 				var wp := Vector3(pos.x, 0.0, pos.z) + basis * Vector3(o.x, 0.0, o.y)
 				var csz := Vector3(1.2, 1.0, 1.2)
-				_add_static_box("AmmoCrate", Vector3(wp.x, 0.5, wp.z), csz, _mat_crate, rot2)
+				var crate_body := _add_static_box("AmmoCrate", Vector3(wp.x, 0.5, wp.z), csz, null, rot2, false)
+				_spawn_glb(GLB_AMMO_CRATE, crate_body, Vector3(0.0, -0.5, 0.0))
 			_cover_around_box(Vector3(pos.x, 0.0, pos.z), Vector3(2.4, 1.0, 1.8), rot2, CoverPoint.CoverType.LOW)
 		"sandbag":
 			_sandbag_wall(pos, along_z)
@@ -1005,15 +1148,7 @@ func _spawn_yard_prop(kind: String, pos: Vector3, along_z: bool) -> void:
 				shp.height = 0.9
 				cs.shape = shp
 				body.add_child(cs)
-				var mi := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.3
-				cm.bottom_radius = 0.3
-				cm.height = 0.9
-				cm.radial_segments = 10
-				mi.mesh = cm
-				mi.material_override = _mat_hazard
-				body.add_child(mi)
+				_spawn_glb(GLB_BARREL, body, Vector3(0.0, -0.45, 0.0))
 			_cover_around_box(Vector3(pos.x, 0.0, pos.z), Vector3(1.0, 0.9, 1.0), 0.0, CoverPoint.CoverType.LOW)
 
 
@@ -1090,8 +1225,8 @@ func _build_hill() -> void:
 
 func _make_rock(pos: Vector3, size: Vector3, rot_y: float, on_hill: bool = false) -> void:
 	var base_y := pos.y if on_hill else 0.0
-	var body := _add_static_box("Rock", Vector3(pos.x, base_y + size.y * 0.5, pos.z), size, _mat_rock, rot_y)
-	_add_vis_box(body, Vector3(size.x * 0.12, size.y * 0.5 + 0.12, -size.z * 0.1), Vector3(size.x * 0.6, 0.3, size.z * 0.6), _mat_rock)
+	var body := _add_static_box("Rock", Vector3(pos.x, base_y + size.y * 0.5, pos.z), size, null, rot_y, false)
+	_spawn_glb(GLB_ROCK, body, Vector3(0.0, -size.y * 0.5, 0.0), 0.0, size)
 	var ctype := CoverPoint.CoverType.LOW if size.y < 1.2 else CoverPoint.CoverType.HIGH
 	_cover_around_box(Vector3(pos.x, base_y, pos.z), size, rot_y, ctype)
 	if not on_hill:
@@ -1151,8 +1286,8 @@ func _build_approach() -> void:
 				continue
 			var rot := _rng.randf_range(0.0, TAU)
 			var size := Vector3(2.0, 1.3, 4.2)
-			var body := _add_static_box("Wreck", Vector3(p.x, size.y * 0.5, p.y), size, _mat_wreck, rot)
-			_add_vis_box(body, Vector3(0, 0.55, -0.2), Vector3(1.7, 0.5, 2.0), _mat_metal)
+			var body := _add_static_box("Wreck", Vector3(p.x, size.y * 0.5, p.y), size, null, rot, false)
+			_spawn_glb(GLB_WRECK, body, Vector3(0.0, -size.y * 0.5, 0.0))
 			_cover_around_box(Vector3(p.x, 0.0, p.y), size, rot, CoverPoint.CoverType.LOW)
 			_scatter_items.append({"kind": "wreck", "pos": Vector3(p.x, 0.0, p.y), "radius": 2.8})
 			break
@@ -1183,13 +1318,9 @@ func _build_approach() -> void:
 			var p := _rand_map_point()
 			if not _scatter_ok(p, 0.5, false):
 				continue
-			var mi := MeshInstance3D.new()
-			mi.mesh = _bush_mesh
-			mi.material_override = _mat_bush
-			var s := _rng.randf_range(0.7, 1.4)
-			mi.position = Vector3(p.x, 0.3 * s, p.y)
-			mi.scale = Vector3(s, s * 0.8, s)
-			_geometry_root.add_child(mi)
+			var s := _rng.randf_range(0.7, 1.35)
+			var byaw := _rng.randf_range(0.0, TAU)
+			_spawn_glb(GLB_BUSH, _geometry_root, Vector3(p.x, 0.0, p.y), byaw, Vector3(s, s * 0.9, s))
 			_scatter_items.append({"kind": "bush", "pos": Vector3(p.x, 0.0, p.y), "radius": 0.0})
 			break
 
@@ -1219,17 +1350,8 @@ func _make_tree(p: Vector2, s: float) -> void:
 	cs.shape = shp
 	cs.position = Vector3(0, 1.5, 0)
 	body.add_child(cs)
-	var tr := MeshInstance3D.new()
-	tr.mesh = _trunk_mesh
-	tr.material_override = _mat_bark
-	tr.position = Vector3(0, 1.6, 0)
-	body.add_child(tr)
-	var cn := MeshInstance3D.new()
-	cn.mesh = _canopy_mesh
-	cn.material_override = _mat_leaf
-	cn.position = Vector3(0, 4.0 * s, 0)
-	cn.scale = Vector3(s, s, s)
-	body.add_child(cn)
+	var tree_scene := GLB_TREE_PINE if _rng.randf() < 0.6 else GLB_TREE_BROAD
+	_spawn_glb(tree_scene, body, Vector3.ZERO, _rng.randf_range(0.0, TAU), Vector3(s, s, s))
 
 
 # =================================================================================================

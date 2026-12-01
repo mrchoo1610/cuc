@@ -857,3 +857,181 @@ Yêu cầu chung: `extends SceneTree`, chạy được cả windowed lẫn headl
   - Regression pass.
   - Hiệu năng giữ được.
   - `docs/GARRISON.md` có số liệu.
+
+---
+
+# PHASE 3 — FIRETEAM: ĐỘI HÌNH, TASK API, BOUNDING OVERWATCH, FOCUS FIRE (làm sau Phase 2)
+
+## P3.0 Hiện trạng & phạm vi
+- Hiện trạng: mỗi SWAT tự chạy AI 5v5 riêng (`_evaluate_search_tactics` → `_default_advance_reference()` theo toạ độ đấu trường). Không có đội hình, không chia vai. Hai fireteam không có mục tiêu chung.
+- Phase 3 làm **tầng chiến thuật** (§2: FireteamLeader → Task → SquadBot):
+  - Toán đội hình.
+  - Task API trong `SquadBot`.
+  - `FireteamLeader`: đi đội hình khi chưa chạm địch, bounding overwatch khi đã chạm địch.
+  - Focus fire có thứ tự ưu tiên.
+- Phase 3 **chưa** có: RaidCommander/Planner, skill (frag/smoke/breach), cửa, Stack & Breach. Những phần này để Phase 4.
+- Thay cho commander, `RaidManager` cấp cho mỗi fireteam 1 **route mục tiêu** cố định: insertion → cổng gần nhất → tâm HQ. Đây là placeholder cho đến Phase 4.
+- Bật/tắt bằng `RaidManager.use_fireteams := true` (static). `bot.fireteam == null` ⇒ giữ đúng hành vi cũ (5v5, BattleManager, demo).
+
+## P3.1 File
+```
+scripts/ai/swat/formation.gd        # MỚI  class_name Formation extends RefCounted — thuần toán
+scripts/ai/swat/fireteam_leader.gd  # MỚI  class_name FireteamLeader extends RefCounted — mode machine, pairs, task phân phát
+scripts/ai/squad_bot.gd             # SỬA  Task API, hook fireteam, focus fire SWAT
+scripts/ai/squad_coordinator.gd     # SỬA  (nếu cần) focus target theo fireteam
+scripts/core/raid_manager.gd        # SỬA  tạo 2 fireteam, route, tick 4 Hz, overlay T, HUD
+tools/test_fireteam.gd              # MỚI
+tools/lethality_report.gd           # SỬA  --fireteam=0|1 + cột progress/cohesion
+docs/FIRETEAM.md                    # MỚI
+```
+
+## P3.2 `Formation` (thuần, không đụng scene)
+```gdscript
+enum Type { WEDGE, FILE, LINE, STACK_LEFT, STACK_RIGHT }
+static func get_slots(type: Type, leader_pos: Vector3, heading: Vector3, n: int, spacing: float) -> Array[Vector3]
+```
+- Quy ước: slot 0 = `leader_pos`. `heading` được chuẩn hoá trên mặt phẳng XZ; heading bằng 0 thì dùng −Z.
+  - **WEDGE:** slot 1 lệch trái-sau, slot 2 lệch phải-sau, slot 3 lệch trái-sau xa hơn, ... Góc khoảng 35° so với −heading, các slot cách nhau `spacing`.
+  - **FILE:** các slot thẳng hàng phía sau, cách nhau `spacing`.
+  - **LINE:** các slot ngang hai bên leader, xen kẽ trái/phải.
+  - **STACK_LEFT / STACK_RIGHT:** hàng dọc sát tường (lệch ngang 0.6 m về phía trái/phải), cách nhau `max(0.9, spacing*0.35)`. Phase 4 sẽ dùng cho Stack & Breach.
+- Không snap navmesh trong Formation (vì là hàm thuần). Leader snap bằng `NavigationServer3D.map_get_closest_point`.
+
+## P3.3 Task API trong `SquadBot`
+```gdscript
+enum TaskKind { NONE, MOVE_TO, FOLLOW_SLOT, BOUND, OVERWATCH, HOLD }
+var fireteam: FireteamLeader = null
+var task_kind := TaskKind.NONE
+var task_pos := Vector3.ZERO
+var task_cover: CoverPoint = null       # BOUND/OVERWATCH/HOLD: cover được leader gán (có thể null)
+var task_face := Vector3.ZERO           # hướng nhìn khi không có địch (sector)
+var task_speed_mult := 1.0
+func set_task(kind: TaskKind, pos: Vector3, cover: CoverPoint = null, face := Vector3.ZERO, speed_mult := 1.0) -> void
+func clear_task() -> void
+func task_arrived() -> bool             # trong 1.2 m của task_pos hoặc đã is_in_cover tại task_cover
+func took_fire_recently(sec := 3.0) -> bool
+```
+- `_evaluate_tactics()` khi `fireteam != null`:
+  - **Không có intel** → `_evaluate_task()` thay cho `_evaluate_search_tactics()`:
+    - MOVE_TO / FOLLOW_SLOT: đi tới `task_pos`, tốc độ `move_speed × task_speed_mult`, quay theo `task_face`.
+    - BOUND / OVERWATCH / HOLD: vào `task_cover` nếu có, không có thì đứng tại `task_pos`.
+  - **Có intel:** giữ combat AI hiện có (bắn, reload, bandage, medic, né), nhưng **quyết định chọn cover** bị task chi phối:
+    - BOUND: đi tới `task_cover` / `task_pos`. Bắn được khi dừng hoặc khi `can_fire_while_moving` hiện có cho phép. Không tự chọn cover khác, trừ khi `task_cover` bị chiếm hoặc bị flank (đã có logic `_is_protected_from` để nhận biết).
+    - OVERWATCH / HOLD: ở lại cover hiện tại hoặc cover được gán để bắn. Không chủ động flank hay push. Chỉ đổi cover khi cover hiện tại không còn bảo vệ được trước threat. Khi đó chọn cover mới cách cover cũ ≤ 6 m.
+  - Các trạng thái RELOADING, bandaging, medic aid, immobilized, stun giữ nguyên độ ưu tiên như hiện tại.
+- `_process_movement`: nhân thêm `task_speed_mult` khi `fireteam != null and not _has_intel`.
+- Nhớ thời điểm bị bắn (`on_incoming_fire` / `apply_suppression` / bị trúng) vào `_last_fired_upon_time` để phục vụ `took_fire_recently()`.
+
+## P3.4 `FireteamLeader`
+```gdscript
+enum Mode { TRAVEL, BOUNDING, HOLD, ARRIVED }
+var name := "Red"
+var members: Array[SquadBot] = []       # thứ tự: BREACHER (point), RIFLEMAN, MEDIC, MARKSMAN/SUPPORT
+var route: PackedVector3Array           # waypoint world, đã snap navmesh
+var mode := Mode.TRAVEL
+var spacing := 3.0                      # doctrine.formation_spacing (Phase 5)
+var bound_length := 8.0                 # doctrine.bound_length
+var travel_speed := 0.6                 # đi chiến thuật
+func setup(name: String, bots: Array[SquadBot], route: PackedVector3Array, camp: EnemyCamp, nav_map: RID) -> void
+func tick(delta: float) -> void         # gọi 4 Hz từ RaidManager
+func alive_members() -> Array[SquadBot]
+func get_debug() -> Dictionary          # {mode, slots, bound_targets, pairs, route_idx, progress_m}
+func get_stats() -> Dictionary          # {progress_m, swaps, contact_time, avg_slot_err, max_spread}
+```
+- **Point** = thành viên sống đầu tiên trong `members`. `route_idx` tăng khi point cách waypoint < 2.5 m.
+- **TRAVEL** (chưa có thành viên nào có intel; không ai bị bắn trong 3 s):
+  - Point nhận MOVE_TO tới waypoint kế, `speed_mult = travel_speed`, `face` = hướng đi.
+  - Các thành viên khác nhận FOLLOW_SLOT tại `Formation.get_slots(type, point_pos, heading, n, spacing)[i]` (đã snap navmesh), `speed_mult = travel_speed × 1.15` để bắt kịp. `face` xoè theo sector: trái / phải / sau với người cuối.
+  - Kiểu đội hình:
+    - FILE khi point ở trong `camp_bounds` nới thêm 4 m, hoặc cách cổng ≤ 12 m.
+    - Ở ngoài thì WEDGE.
+  - **Cohesion:** có thành viên cách slot > `spacing × 2.5` thì point đứng chờ (speed_mult 0). Chờ quá 6 s mà vẫn kẹt thì bỏ qua thành viên đó.
+- **BOUNDING** (bất kỳ thành viên nào có intel hoặc `took_fire_recently()`):
+  - Chia cặp từ các thành viên còn sống, theo thứ tự:
+
+    | Số người sống | Cặp A | Cặp B |
+    |---|---|---|
+    | 4 | 0, 1 | 2, 3 |
+    | 3 | 0, 1 | 2 |
+    | 2 | 0 | 1 |
+    | 1 | không chia cặp, dùng combat AI mặc định với task HOLD | |
+
+  - Cặp đang **di chuyển** nhận BOUND tới cover được chọn như sau:
+    - Ứng viên: cover point cách tâm cặp 3..`bound_length` m.
+    - Phải "đi tới trước": `dot(dir_to_cover, route_heading) > 0.3`.
+    - Chưa bị reserve.
+    - Ưu tiên cover có `protection_dir` hướng về threat (dùng `_last_known_enemy_pos` gần nhất của đội).
+    - Mỗi người 1 cover, 2 cover cách nhau ≤ 4 m.
+    - Không có cover hợp lệ: nếu không ai trong đội thấy địch thì BOUND tới điểm trên route cách `bound_length`, ngược lại thì HOLD.
+  - Cặp còn lại nhận **OVERWATCH** (giữ cover hiện tại; đang đứng giữa trống thì lấy cover gần nhất trong 6 m).
+  - **Đổi vai** khi:
+    - mọi thành viên cặp BOUND đều `task_arrived()` và cặp OVERWATCH đã ở trong cover ≥ 1 s; hoặc
+    - cặp BOUND hết hạn 8 s.
+  - Đếm `swaps`.
+  - Quay về TRAVEL khi 6 s không thành viên nào có intel và không ai bị bắn.
+- **ARRIVED:** point tới waypoint cuối → HOLD: mọi người vào cover trong 10 m quanh mục tiêu, mặt hướng ra ngoài. Phase 4 sẽ thay phần này bằng clear phòng.
+- Không bao giờ có 2 cặp cùng BOUND.
+
+## P3.5 Focus fire (chỉ SWAT có `fireteam != null`)
+- Trong `_score_visible_enemy()`, cộng điểm thêm cho SWAT trên score hiện có:
+  - **+14** địch đang bắn hoặc nhắm một SWAT: `bot._target_enemy` là đồng đội và `bot._has_visual_los`.
+  - **+10** sĩ quan (meta `profile == "officer"`).
+  - **+6** súng máy (`role == SUPPORT`).
+- Các hằng số đặt `const`, ghi chú [Unverified], sẽ chuyển vào doctrine ở Phase 5.
+- Focus target báo qua coordinator, giữ nguyên cơ chế cũ.
+
+## P3.6 `RaidManager`
+- `static var use_fireteams := true`. Sau `_spawn_swat` thì tạo 2 `FireteamLeader` ("Red" = S1-*, "Blue" = S2-*).
+- **Route** cho mỗi đội:
+  - Lấy insertion của đội → cổng (`get_gates()`) gần insertion nhất → tâm room "hq" (fallback: tâm camp).
+  - Hai đội ưu tiên khác cổng nếu có ≥ 2 cổng.
+  - Waypoint lấy từ `NavigationServer3D.map_get_path(...)`, lọc còn các điểm cách nhau ≥ 6 m.
+- Tick leader **4 Hz** trong `_physics_process` khi `is_live`.
+- HUD thêm dòng: `Red: BOUNDING swaps 3 prog 42m | Blue: TRAVEL prog 30m`.
+- **Overlay (phím T, đã có):** vẽ route, slot đội hình và bound target của mỗi đội. Dùng ImmediateMesh / MeshInstance3D nhẹ, chỉ khi overlay bật.
+- Log khi đổi mode ("Red: TRAVEL → BOUNDING (contact)").
+
+## P3.7 Tests — `tools/test_fireteam.gd`
+Yêu cầu chung: chạy windowed, `quit(0|1)`, in `RESULT: N checks, M failed` và `TEST_FIRETEAM: PASS|FAIL`. Thời gian tính theo `Engine.physics_ticks_per_second` thật (raid đang chạy 30 Hz).
+1. **Formation thuần:**
+   - Mỗi type trả đúng số slot với n = 1..6. Slot 0 = leader.
+   - 2 slot bất kỳ cách nhau ≥ 0.9 × spacing (STACK: ≥ 0.85 m).
+   - WEDGE/FILE: mọi slot ≠ 0 nằm phía sau leader (`dot(slot - leader, heading) < 0`).
+   - LINE: các slot nằm ngang, `|dot| < 0.2·spacing`.
+   - STACK_LEFT lệch sang trái, STACK_RIGHT lệch sang phải.
+   - Heading bằng 0 không gây NaN.
+2. **Chia cặp:** 4/3/2/1 người sống cho ra cặp đúng bảng P3.4. Thành viên chết thì được chia lại cặp.
+3. **Scene l2, travel** (địch giữ ready_hold và bị đặt vision ngắn để không chạm). Sau 20 s game:
+   - Mỗi đội tiến ≥ 15 m dọc route.
+   - Sai số slot trung bình của follower ≤ 3 m.
+   - Độ trải đội (max khoảng cách tới point) ≤ 4 × spacing.
+   - Mode = TRAVEL.
+4. **Scene, contact giả lập** (gọi `on_incoming_fire` / đặt intel bằng một bot địch thật đứng xa, bị held):
+   - Trong ≤ 0.5 s chuyển sang BOUNDING.
+   - Trong 25 s có ≥ 2 lần đổi vai.
+   - Ở mọi tick lấy mẫu: không có thành viên của cả 2 cặp cùng mang task BOUND.
+   - Đội tiến ≥ 5 m dọc route.
+   - 6 s sau khi bỏ intel thì về TRAVEL.
+5. **Focus fire:** dựng 4 địch cùng khoảng cách: (a) đang nhắm 1 SWAT, (b) officer, (c) SUPPORT, (d) thường. Score SWAT phải theo thứ tự a > b > c > d. Bot không có fireteam thì score giữ nguyên như cũ.
+6. **Regression:**
+   - `fireteam == null` vẫn đi `_evaluate_search_tactics`.
+   - `test_garrison`, `test_camp`, `test_weapons`, `test_armor`, `test_anim_suite`, `validate_anims` pass.
+
+## P3.8 Đo & DoD
+- `lethality_report.gd --fireteam=0|1`: l3, 12 trận, seeds 1000–1011. Thêm cột:
+  - quãng đường tiến của đội;
+  - số lần đổi vai;
+  - thời gian tới cổng;
+  - SWAT sống, neutralized %, tỷ lệ hits-to-death.
+- Ghi bảng trước/sau vào `docs/FIRETEAM.md`.
+- **Kỳ vọng định tính** (không phải DoD cứng; chưa có skill và commander):
+  - SWAT đi thành đội hình, không còn tản ra.
+  - Khi chạm địch thì luân phiên bắn và tiến.
+  - Tỷ lệ chết của SWAT không tệ hơn rõ rệt so với hiện tại.
+- **Hiệu năng:** l3 live vẫn ≈ 58–60 FPS vsync (`tools/perf_raid.gd`). Leader tick ≤ 0.3 ms mỗi lần.
+- **DoD:**
+  - Tests P3.7 pass khi chạy windowed.
+  - Regression pass.
+  - Hiệu năng giữ được.
+  - `docs/FIRETEAM.md` có số liệu.
+  - Quan sát windowed: đội di chuyển đúng đội hình (chụp 1 screenshot overlay T lưu vào `docs/img/` nếu được).

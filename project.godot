@@ -29,11 +29,11 @@ window/stretch/mode="canvas_items"
 3d_physics/layer_4="Projectiles"
 3d_physics/layer_5="Hitboxes"
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
 shadows/directional_shadow/soft_shadow_filter_quality=2
-
-[physics]
-
-common/physics_interpolation=true

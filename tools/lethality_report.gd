@@ -6,6 +6,7 @@ extends SceneTree
 ## --profiles=1  armour profiles ON  (SWAT vs conscript/guard/veteran/officer; in 5v5 mode: SWAT profiles vs "guard")
 ## --garrison=0  Phase 2 garrison OFF (Phase 2a behaviour: every enemy in the 5v5 search AI, win only at 0 enemies alive)
 ## --garrison=1  garrison ON (default): alert level, duties, QRF, morale; a round also ends at >= 90 % neutralised
+## --fireteam=0  Phase 3 fireteams OFF (SWAT in the 5v5 search AI), --fireteam=1 ON (default): formation, bounding overwatch, focus fire
 ## Game time = physics ticks x --speed / 60 (Engine.time_scale scales the physics delta). Seeds are fixed (seed0 + round).
 
 const PART_KEYS := ["HEAD", "TORSO", "ABDOMEN", "ARM_R", "ARM_L", "LEG"]
@@ -14,6 +15,7 @@ var _rounds := 10
 var _cap := 240.0
 var _profiles := true
 var _garrison := true
+var _fireteam := true
 var _mode := "raid"
 var _preset := 2
 var _seed0 := 1000
@@ -36,6 +38,8 @@ func _init() -> void:
 			_profiles = int(arg.split("=")[1]) != 0
 		elif arg.begins_with("--garrison="):
 			_garrison = int(arg.split("=")[1]) != 0
+		elif arg.begins_with("--fireteam="):
+			_fireteam = int(arg.split("=")[1]) != 0
 		elif arg.begins_with("--mode="):
 			_mode = arg.split("=")[1]
 		elif arg.begins_with("--preset="):
@@ -104,9 +108,12 @@ func _run_raid_round(i: int) -> void:
 	var dt := _speed / float(Engine.physics_ticks_per_second)
 	var cap_ticks := int(_cap / dt)
 	var pf0 := Engine.get_physics_frames()
+	var tm := _new_team_metrics()
 	while ticks < cap_ticks:
 		await physics_frame
 		ticks = Engine.get_physics_frames() - pf0
+		if ticks % 15 == 0:
+			_sample_team_metrics(tm, ticks * dt)
 		if ticks % 30 == 0 and (_mgr.get_alive(0) == 0 or _mgr.get_alive(1) == 0 or _mgr.camp_neutralized):
 			break
 	var a0 := _mgr.get_alive(0)
@@ -122,6 +129,7 @@ func _run_raid_round(i: int) -> void:
 	_collect(units)
 	var rec := {"round": i, "outcome": outcome, "time": ticks * dt, "swat_alive": a0, "enemy_alive": a1, "enemy_total": total,
 		"neutralized": total - a1, "routs": -1, "surrenders": -1, "t_alert": -2.0, "t_combat": -2.0, "qrf": -1, "bodies": -1}
+	_finish_team_metrics(tm, rec)
 	var gline := ""
 	if _mgr.garrison != null:
 		var gs := _mgr.garrison.get_stats()
@@ -137,6 +145,82 @@ func _run_raid_round(i: int) -> void:
 		gline = "  neutralized %d/%d  routs %d  surr %d  t_alert %.0fs  t_combat %.0fs  QRF %d  final %s" % [rec["neutralized"], total, rec["routs"], rec["surrenders"], rec["t_alert"], rec["t_combat"], rec["qrf"], _mgr.garrison.level_name()]
 	_outcomes.append(rec)
 	print("  round %d seed %d: %s  t=%.0fs  SWAT %d/%d  enemy %d/%d%s" % [i + 1, _seed0 + i, outcome, ticks * dt, a0, _mgr.get_unit_count(0), a1, total, gline])
+
+
+## Team metrics shared by both modes of the SWAT AI (fireteam on/off): straight-line advance of each SWAT team toward the
+## camp centre, time until the first SWAT is within 12 m of a gate, and mean distance of members to their team centroid.
+func _new_team_metrics() -> Dictionary:
+	var tm := {"start": {}, "min_d": {}, "t_gate": -1.0, "spread_sum": 0.0, "spread_n": 0, "center": Vector3.ZERO, "gates": []}
+	var camp := _mgr.get_camp()
+	tm["center"] = camp.get_camp_bounds().get_center()
+	var gates: Array[Vector3] = []
+	for g in camp.get_gates():
+		gates.append(g["pos"])
+	tm["gates"] = gates
+	return tm
+
+
+func _sample_team_metrics(tm: Dictionary, t: float) -> void:
+	var groups := {}
+	for n in _rb_scene.get_node("Units").get_children():
+		if n is SquadBot and (n as SquadBot).team == 0 and (n as SquadBot).is_alive():
+			var key := (n as SquadBot).bot_name.substr(0, 2)
+			if not groups.has(key):
+				groups[key] = []
+			(groups[key] as Array).append(n)
+	var c: Vector3 = tm["center"]
+	for key in groups:
+		var arr: Array = groups[key]
+		var cen := Vector3.ZERO
+		for b in arr:
+			cen += (b as SquadBot).global_position
+		cen /= float(arr.size())
+		var d := Vector2(cen.x - c.x, cen.z - c.z).length()
+		if not tm["start"].has(key):
+			tm["start"][key] = d
+			tm["min_d"][key] = d
+		tm["min_d"][key] = minf(float(tm["min_d"][key]), d)
+		if arr.size() >= 2:
+			var s := 0.0
+			for b in arr:
+				s += Vector2((b as SquadBot).global_position.x - cen.x, (b as SquadBot).global_position.z - cen.z).length()
+			tm["spread_sum"] = float(tm["spread_sum"]) + s / float(arr.size())
+			tm["spread_n"] = int(tm["spread_n"]) + 1
+		if float(tm["t_gate"]) < 0.0:
+			for b in arr:
+				for gp in (tm["gates"] as Array):
+					var p := (b as SquadBot).global_position
+					if Vector2(p.x - gp.x, p.z - gp.z).length() <= 12.0:
+						tm["t_gate"] = t
+						break
+				if float(tm["t_gate"]) >= 0.0:
+					break
+
+
+func _finish_team_metrics(tm: Dictionary, rec: Dictionary) -> void:
+	var adv := 0.0
+	var k := 0
+	for key in tm["start"]:
+		adv += float(tm["start"][key]) - float(tm["min_d"][key])
+		k += 1
+	rec["advance_m"] = adv / maxf(1.0, float(k))
+	rec["t_gate"] = float(tm["t_gate"])
+	rec["spread_avg"] = float(tm["spread_sum"]) / maxf(1.0, float(tm["spread_n"]))
+	rec["swaps"] = 0
+	rec["contact_time"] = 0.0
+	rec["ft_progress"] = 0.0
+	if _mgr.fireteams.size() > 0:
+		var sw := 0
+		var ct := 0.0
+		var pr := 0.0
+		for ft in _mgr.fireteams:
+			var st: Dictionary = ft.get_stats()
+			sw += int(st["swaps"])
+			ct += float(st["contact_time"])
+			pr += float(st["progress_m"])
+		rec["swaps"] = sw
+		rec["contact_time"] = ct / float(_mgr.fireteams.size())
+		rec["ft_progress"] = pr / float(_mgr.fireteams.size())
 
 
 func _run_5v5_round(i: int) -> void:
@@ -182,6 +266,7 @@ func _run_5v5_round(i: int) -> void:
 func _run() -> void:
 	RaidManager.use_armor_profiles = _profiles
 	RaidManager.use_garrison = _garrison
+	RaidManager.use_fireteams = _fireteam
 	Engine.time_scale = _speed
 	if _mode == "5v5":
 		_rb_scene = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -195,7 +280,7 @@ func _run() -> void:
 		await _wait_built()
 	_agg = {0: _new_agg(), 1: _new_agg()}
 	var t0 := Time.get_ticks_msec()
-	print("LETHALITY mode=%s profiles=%s garrison=%s rounds=%d cap=%.0fs preset=%d seed0=%d" % [_mode, "ON" if _profiles else "OFF", ("ON" if _garrison else "OFF") if _mode == "raid" else "n/a", _rounds, _cap, _preset, _seed0])
+	print("LETHALITY mode=%s profiles=%s garrison=%s fireteam=%s rounds=%d cap=%.0fs preset=%d seed0=%d" % [_mode, "ON" if _profiles else "OFF", ("ON" if _garrison else "OFF") if _mode == "raid" else "n/a", ("ON" if _fireteam else "OFF") if _mode == "raid" else "n/a", _rounds, _cap, _preset, _seed0])
 	for i in _rounds:
 		if _mode == "5v5":
 			await _run_5v5_round(i)
@@ -260,7 +345,30 @@ func _report(wall: float) -> void:
 		print("GARRISON %s neutralized_avg=%.0f%%  routs=%d surrenders=%d  t_alert avg %.1fs (%d/%d rounds)  t_combat avg %.1fs (%d/%d rounds)  QRF total %d (avg %.1f)  bodies found %d" % [
 			"ON" if _garrison else "OFF(neutralized = dead only)", 100.0 * neutral_pct / maxf(1.0, n), routs, surr,
 			ta_avg / maxf(1.0, float(ta.size())), ta.size(), _outcomes.size(), tc_avg / maxf(1.0, float(tc.size())), tc.size(), _outcomes.size(), qrf, float(qrf) / maxf(1.0, n), bodies])
-	var result := {"garrison": garrison_result, "mode": _mode, "profiles": _profiles, "rounds": _outcomes.size(), "outcomes": counts, "avg_time": dur / maxf(1.0, n), "avg_enemy_killed": enemy_killed_frac / maxf(1.0, n), "teams": {}, "per_round": _outcomes}
+	var fireteam_result := {}
+	if _mode == "raid":
+		var adv := 0.0
+		var spread := 0.0
+		var swaps := 0.0
+		var contact := 0.0
+		var gate_t := 0.0
+		var gate_n := 0
+		var swat_alive := 0.0
+		for o in _outcomes:
+			adv += float(o["advance_m"])
+			spread += float(o["spread_avg"])
+			swaps += float(o["swaps"])
+			contact += float(o["contact_time"])
+			swat_alive += float(o["swat_alive"])
+			if float(o["t_gate"]) >= 0.0:
+				gate_t += float(o["t_gate"])
+				gate_n += 1
+		fireteam_result = {"advance_m": adv / maxf(1.0, n), "spread_avg": spread / maxf(1.0, n), "swaps_avg": swaps / maxf(1.0, n), "contact_time_avg": contact / maxf(1.0, n),
+			"t_gate_avg": gate_t / maxf(1.0, float(gate_n)), "t_gate_rounds": gate_n, "swat_alive_avg": swat_alive / maxf(1.0, n)}
+		print("FIRETEAM %s advance_avg=%.1fm  spread_avg=%.1fm  swaps_avg=%.1f  contact_time_avg=%.0fs  t_gate avg %.0fs (%d/%d rounds)  swat_alive_avg=%.2f" % [
+			"ON" if _fireteam else "OFF", adv / maxf(1.0, n), spread / maxf(1.0, n), swaps / maxf(1.0, n), contact / maxf(1.0, n),
+			gate_t / maxf(1.0, float(gate_n)), gate_n, _outcomes.size(), swat_alive / maxf(1.0, n)])
+	var result := {"fireteam": fireteam_result, "fireteam_on": _fireteam, "garrison": garrison_result, "mode": _mode, "profiles": _profiles, "rounds": _outcomes.size(), "outcomes": counts, "avg_time": dur / maxf(1.0, n), "avg_enemy_killed": enemy_killed_frac / maxf(1.0, n), "teams": {}, "per_round": _outcomes}
 	var htd := {}
 	for t in [0, 1]:
 		var a: Dictionary = _agg[t]
