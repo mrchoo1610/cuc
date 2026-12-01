@@ -41,6 +41,12 @@ static var use_armor_profiles := true
 static var raid_physics_hz := 30
 var _prev_physics_hz := 0
 static var use_garrison := true
+## Phase 3: SWAT fireteams (formation, bounding overwatch, focus fire; scripts/ai/swat/). Off = Phase 2 behaviour (every SWAT in
+## the 5v5 search AI); tools/lethality_report.gd --fireteam=0 uses it for the BEFORE run.
+static var use_fireteams := true
+const FIRETEAM_TICK := 0.25 # leader tick period (4 Hz)
+const FIRETEAM_WAYPOINT_GAP := 6.0
+const FIRETEAM_NAMES: Array[String] = ["Red", "Blue"]
 const NEUTRALIZED_WIN_FRACTION := 0.90
 const PATROL_FOLLOW_GAP := 2.5 # follower spawns this far behind the leader along the route
 const PATROL_FOLLOW_DELAY := 1.2
@@ -67,6 +73,9 @@ var _roofs_on := true
 var _hud_timer := 0.0
 var _anim_tuning = null
 var garrison: CampGarrison = null
+var fireteams: Array[FireteamLeader] = []
+var _ft_accum := 0.0
+var _ft_overlay: MeshInstance3D = null
 ## True once >= 90 % of the camp is dead or surrendered (Phase 2 win condition, logged once).
 var camp_neutralized := false
 
@@ -187,6 +196,7 @@ func rebuild() -> void:
 
 func toggle_overlay() -> void:
 	_overlay_on = not _overlay_on
+	_update_fireteam_overlay()
 	if _camp:
 		_camp.set_cover_overlay(_overlay_on)
 	if _units_root:
@@ -398,6 +408,7 @@ func _spawn_swat(hold: bool) -> void:
 	var per_team := [(total + 1) / 2, total / 2]
 	var roles_a: Array[SquadBot.Role] = [SquadBot.Role.BREACHER, SquadBot.Role.RIFLEMAN, SquadBot.Role.MEDIC, SquadBot.Role.MARKSMAN]
 	var roles_b: Array[SquadBot.Role] = [SquadBot.Role.BREACHER, SquadBot.Role.RIFLEMAN, SquadBot.Role.MEDIC, SquadBot.Role.SUPPORT]
+	var swat_teams: Array = []
 	for t in 2:
 		var spot: Dictionary = ins[t] if t < ins.size() else ins[0]
 		var base: Vector3 = spot["pos"]
@@ -405,10 +416,161 @@ func _spawn_swat(hold: bool) -> void:
 		var right := Vector3(cos(yaw), 0.0, -sin(yaw)) # local +X of a node rotated by yaw
 		var roles := roles_a if t == 0 else roles_b
 		var cnt: int = per_team[t]
+		var team_bots: Array[SquadBot] = []
 		for i in cnt:
 			var off := (float(i) - float(cnt - 1) * 0.5) * 1.7
 			var p := NavigationServer3D.map_get_closest_point(_camp.get_navigation_map(), base + right * off)
-			_make_bot(0, roles[i % roles.size()], "S%d-%d" % [t + 1, i + 1], p, yaw, hold)
+			team_bots.append(_make_bot(0, roles[i % roles.size()], "S%d-%d" % [t + 1, i + 1], p, yaw, hold))
+		swat_teams.append(team_bots)
+	if use_fireteams:
+		_setup_fireteams(swat_teams)
+
+
+# =================================================================================================
+# Phase 3 fireteams
+# =================================================================================================
+## One FireteamLeader per SWAT team ("Red" = S1-*, "Blue" = S2-*) with a fixed route: insertion -> nearest gate -> HQ room
+## centre (placeholder until the Phase 4 RaidCommander). The two teams prefer different gates / HQ rooms.
+func _setup_fireteams(teams: Array) -> void:
+	fireteams.clear()
+	_ft_accum = 0.0
+	var nav := _camp.get_navigation_map()
+	var gates := _camp.get_gates()
+	var hq_rooms: Array[RoomVolume] = []
+	for rv in _camp.get_rooms():
+		if rv.room_id.begins_with("HQ"):
+			hq_rooms.append(rv)
+	var camp_c := _camp.get_camp_bounds().get_center()
+	var taken_gate := -1
+	for t in teams.size():
+		var bots: Array[SquadBot] = teams[t]
+		if bots.is_empty():
+			continue
+		var start := NavigationServer3D.map_get_closest_point(nav, bots[0].global_position)
+		var gi := -1
+		var best := INF
+		for i in gates.size():
+			if i == taken_gate and gates.size() >= 2:
+				continue
+			var d := start.distance_to(gates[i]["pos"] as Vector3)
+			if d < best:
+				best = d
+				gi = i
+		taken_gate = gi
+		var gate_pos := (gates[gi]["pos"] as Vector3) if gi >= 0 else camp_c
+		var target := Vector3(camp_c.x, 0.0, camp_c.z)
+		if not hq_rooms.is_empty():
+			var hq_sorted := hq_rooms.duplicate()
+			hq_sorted.sort_custom(func(a: RoomVolume, b: RoomVolume): return a.bounds.get_center().distance_to(gate_pos) < b.bounds.get_center().distance_to(gate_pos))
+			var c: Vector3 = (hq_sorted[t % hq_sorted.size()] as RoomVolume).bounds.get_center()
+			target = Vector3(c.x, 0.0, c.z)
+		var route := _build_fireteam_route(nav, start, gate_pos if gi >= 0 else Vector3.INF, target)
+		var ft := FireteamLeader.new()
+		ft.setup(FIRETEAM_NAMES[t % FIRETEAM_NAMES.size()], bots, route, _camp, nav)
+		ft.log_cb = Callable(self, "_log")
+		fireteams.append(ft)
+
+
+const FT_COLORS: Array[Color] = [Color(1.0, 0.35, 0.3), Color(0.35, 0.6, 1.0)]
+
+
+## Overlay (key T): route, formation slots, bound targets / overwatch markers of each fireteam. One ImmediateMesh, redrawn at 4 Hz
+## only while the overlay is on.
+func _update_fireteam_overlay() -> void:
+	if not _overlay_on or fireteams.is_empty():
+		if _ft_overlay != null:
+			_ft_overlay.visible = false
+		return
+	if _ft_overlay == null:
+		_ft_overlay = MeshInstance3D.new()
+		_ft_overlay.name = "FireteamOverlay"
+		_ft_overlay.mesh = ImmediateMesh.new()
+		_ft_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.no_depth_test = true
+		mat.render_priority = 10
+		_ft_overlay.material_override = mat
+		add_child(_ft_overlay)
+	_ft_overlay.visible = true
+	var im := _ft_overlay.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	var up := Vector3(0.0, 0.45, 0.0)
+	for k in fireteams.size():
+		var ft := fireteams[k]
+		var col := FT_COLORS[k % FT_COLORS.size()]
+		var dbg := ft.get_debug()
+		var rt: PackedVector3Array = dbg["route"]
+		for i in range(1, rt.size()):
+			_ov_line(im, rt[i - 1] + up, rt[i] + up, col)
+		for i in rt.size():
+			_ov_cross(im, rt[i] + up, 0.5 if i >= int(dbg["route_idx"]) else 0.25, col)
+		if ft.mode == FireteamLeader.Mode.TRAVEL:
+			for s in (dbg["slots"] as Array):
+				_ov_cross(im, (s as Vector3) + up, 0.35, col.lightened(0.45))
+		var alive := ft.alive_members()
+		for b in alive:
+			var bp := b.global_position + up
+			match b.task_kind:
+				SquadBot.TaskKind.BOUND:
+					_ov_line(im, bp, b.task_pos + up, Color(1.0, 0.85, 0.1))
+					_ov_cross(im, b.task_pos + up, 0.45, Color(1.0, 0.85, 0.1))
+				SquadBot.TaskKind.OVERWATCH, SquadBot.TaskKind.HOLD:
+					_ov_line(im, bp, bp + Vector3(0.0, 1.6, 0.0), Color(0.3, 1.0, 0.45))
+				SquadBot.TaskKind.FOLLOW_SLOT:
+					_ov_line(im, bp, b.task_pos + up, col.lightened(0.45))
+				SquadBot.TaskKind.MOVE_TO:
+					_ov_line(im, bp, b.task_pos + up, col)
+		var pr: Array = dbg["pairs"] if ft.mode == FireteamLeader.Mode.BOUNDING else []
+		if pr.size() == 2:
+			for pair in ft.compute_pairs():
+				var pa: Array = pair
+				if pa.size() == 2:
+					_ov_line(im, (pa[0] as SquadBot).global_position + up * 0.6, (pa[1] as SquadBot).global_position + up * 0.6, Color(1, 1, 1))
+	im.surface_end()
+
+
+func _ov_line(im: ImmediateMesh, a: Vector3, b: Vector3, c: Color) -> void:
+	im.surface_set_color(c)
+	im.surface_add_vertex(a)
+	im.surface_set_color(c)
+	im.surface_add_vertex(b)
+
+
+func _ov_cross(im: ImmediateMesh, p: Vector3, r: float, c: Color) -> void:
+	_ov_line(im, p + Vector3(-r, 0.0, 0.0), p + Vector3(r, 0.0, 0.0), c)
+	_ov_line(im, p + Vector3(0.0, 0.0, -r), p + Vector3(0.0, 0.0, r), c)
+
+
+## Navmesh path start -> gate -> target, thinned so consecutive waypoints are >= FIRETEAM_WAYPOINT_GAP apart.
+func _build_fireteam_route(nav: RID, start: Vector3, gate: Vector3, target: Vector3) -> PackedVector3Array:
+	var raw := PackedVector3Array()
+	var legs: Array[Vector3] = [start]
+	if gate != Vector3.INF:
+		legs.append(NavigationServer3D.map_get_closest_point(nav, gate))
+	legs.append(NavigationServer3D.map_get_closest_point(nav, target))
+	for i in range(1, legs.size()):
+		var path := NavigationServer3D.map_get_path(nav, legs[i - 1], legs[i], true)
+		for k in path.size():
+			if i > 1 and k == 0:
+				continue # junction already added by the previous leg
+			raw.append(path[k])
+	if raw.size() < 2:
+		raw = PackedVector3Array([legs[0], legs[legs.size() - 1]])
+	var out := PackedVector3Array([raw[0]])
+	for k in range(1, raw.size()):
+		var is_last := k == raw.size() - 1
+		var d := Vector2(raw[k].x - out[out.size() - 1].x, raw[k].z - out[out.size() - 1].z).length()
+		if is_last:
+			if d < 1.0 and out.size() > 1:
+				out[out.size() - 1] = raw[k]
+			else:
+				out.append(raw[k])
+		elif d >= FIRETEAM_WAYPOINT_GAP:
+			out.append(raw[k])
+	return out
 
 
 ## Trình tự spawn giống BattleManager._spawn_squad (team/role/name đặt trước add_child, rồi setup()).
@@ -462,6 +624,10 @@ func _clear_units() -> void:
 		garrison.queue_free()
 		garrison = null
 	camp_neutralized = false
+	fireteams.clear()
+	_ft_accum = 0.0
+	if _ft_overlay != null:
+		(_ft_overlay.mesh as ImmediateMesh).clear_surfaces()
 	SquadBot.clear_caches()
 	for root in [_units_root, _projectiles_root, _vfx_root]:
 		if root == null:
@@ -591,6 +757,14 @@ func _physics_process(delta: float) -> void:
 		if coord is SquadCoordinator:
 			(coord as SquadCoordinator).tick(delta)
 	_idle_time += delta
+	if not fireteams.is_empty():
+		_ft_accum += delta
+		if _ft_accum >= FIRETEAM_TICK - 0.0001:
+			for ft in fireteams:
+				ft.tick(_ft_accum)
+			_ft_accum = 0.0
+			if _overlay_on:
+				_update_fireteam_overlay()
 
 
 func _process(delta: float) -> void:
@@ -652,6 +826,16 @@ func _refresh_hud() -> void:
 			garrison.level_name(), int(gs["time_in_level"]), int(round(float(gs["morale_avg"]))), int(gs["routing"]),
 			int(gs["surrendered"]), int(gs["neutralized"]), int(gs["total"])])
 	lines.append(_swat_kit_line())
+	if not fireteams.is_empty():
+		var parts_ft: Array[String] = []
+		for ft in fireteams:
+			var st := ft.get_stats()
+			var txt := "%s: %s" % [ft.name, FireteamLeader.Mode.keys()[ft.mode]]
+			if ft.mode == FireteamLeader.Mode.BOUNDING:
+				txt += " swaps %d" % int(st["swaps"])
+			txt += " prog %dm" % int(round(float(st["progress_m"])))
+			parts_ft.append(txt)
+		lines.append(" | ".join(parts_ft))
 	lines.append("")
 	lines.append("[R] new seed  [1-4] preset  [T] overlay  [H] roofs")
 	lines.append("[P] preview units  [Space] live test  [G] alert level +1  [Tab] demo range")

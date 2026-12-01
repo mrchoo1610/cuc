@@ -126,6 +126,14 @@ Test garrison (nên chạy windowed; mô phỏng dài chạy ở `Engine.time_sc
 Godot --path . --script res://tools/test_garrison.gd
 ```
 
+**Fireteam (Phase 3):** 2 đội SWAT (`Red` = S1-*, `Blue` = S2-*) không còn tự chạy AI 5v5 riêng. `scripts/ai/swat/formation.gd` (`Formation`, toán đội hình WEDGE/FILE/LINE/STACK) và `scripts/ai/swat/fireteam_leader.gd` (`FireteamLeader`, tick 4 Hz) giao **task** (`SquadBot.set_task`: MOVE_TO / FOLLOW_SLOT / BOUND / OVERWATCH / HOLD) trên một route cố định (insertion → cổng → HQ). Chưa chạm địch: đi đội hình (WEDGE ngoài trại, FILE gần cổng / trong trại), point chờ khi thành viên tụt xa. Chạm địch / bị bắn: bounding overwatch (2 cặp luân phiên, một cặp BOUND tới cover phía trước, cặp kia OVERWATCH). SWAT ưu tiên bắn địch đang nhắm đồng đội > sĩ quan > súng máy. HUD có dòng `Red: BOUNDING swaps 3 prog 42m | Blue: TRAVEL prog 30m`; phím **T** vẽ thêm route, slot đội hình (đội đang TRAVEL), bound target (vàng) và marker overwatch (xanh lá) của mỗi đội; log đổi mode `Red: TRAVEL -> BOUNDING (contact)`. Luật + số đo: `docs/FIRETEAM.md`. Tắt bằng `RaidManager.use_fireteams = false` (hoặc `--fireteam=0` trong `lethality_report`); bot có `fireteam == null` (địch, 5v5, demo) giữ nguyên hành vi cũ.
+
+Test fireteam (nên chạy windowed; mô phỏng dài chạy ở `Engine.time_scale = 2`):
+
+```powershell
+Godot --path . --script res://tools/test_fireteam.gd
+```
+
 ## Giáp & hồ sơ bất đối xứng (Phase 2a)
 
 - `scripts/ai/armor_profiles.gd` (`ArmorProfiles`): hồ sơ `swat` / `swat_breacher` / `swat_marksman` / `conscript` / `guard` / `veteran` / `officer` (mũ, số tấm giáp, vùng che, ngưỡng xuyên, spread, phản xạ, chịu áp chế, băng bó, đạn AP).

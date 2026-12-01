@@ -318,6 +318,25 @@ var _flank_seen_time := -99.0
 var _flank_seen_id := 0
 var _flank_event_cd := 0.0
 
+# --- Phase 3 fireteam task API (docs/FIRETEAM.md). `fireteam == null` keeps the pre-Phase-3 behaviour exactly. ---
+enum TaskKind { NONE, MOVE_TO, FOLLOW_SLOT, BOUND, OVERWATCH, HOLD }
+const TASK_ARRIVE_DIST := 1.2
+const TASK_REPICK_RADIUS := 6.0 # an unprotected OVERWATCH / HOLD bot only re-picks cover within this radius of the old cover
+const TASK_REPICK_COOLDOWN := 3.0
+const TASK_MOVE_RETARGET := 0.8 # do not push a new nav target for smaller changes (avoids a repath per leader tick)
+# Focus-fire bonuses added to _score_visible_enemy for fireteam SWAT. [Unverified] tuning values; move into the doctrine in Phase 5.
+const FOCUS_TARGETING_ALLY := 14.0
+const FOCUS_OFFICER := 10.0
+const FOCUS_SUPPORT_MG := 6.0
+var fireteam: FireteamLeader = null
+var task_kind := TaskKind.NONE
+var task_pos := Vector3.ZERO
+var task_cover: CoverPoint = null
+var task_face := Vector3.ZERO
+var task_speed_mult := 1.0
+var _last_fired_upon_time := -99.0 # _alive_time of the last hit / near miss / incoming-fire notice
+var _task_repick_at := -99.0
+
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _visual_root: Node3D = $VisualRoot
 @onready var _placeholder_rig: Node3D = $VisualRoot/PlaceholderRig
@@ -596,6 +615,220 @@ func _tick_duty(delta: float) -> void:
 		flat.y = 0.0
 		if flat.length_squared() > 0.01:
 			rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), clampf(delta * 2.5, 0.0, 1.0))
+
+
+# =================================================================================================
+# Phase 3 fireteam Task API
+# =================================================================================================
+func set_task(kind: TaskKind, pos: Vector3, cover: CoverPoint = null, face := Vector3.ZERO, speed_mult := 1.0) -> void:
+	task_kind = kind
+	task_pos = pos
+	task_cover = cover if (cover != null and is_instance_valid(cover)) else null
+	task_face = face
+	task_speed_mult = speed_mult
+	if state == State.DEAD or _nav_agent == null:
+		return
+	match kind:
+		TaskKind.MOVE_TO, TaskKind.FOLLOW_SLOT:
+			if _current_cover != null:
+				_release_cover_for_duty()
+			_task_nav_to(pos)
+		TaskKind.BOUND:
+			if task_cover == null or not _task_take_cover(task_cover):
+				task_cover = null
+				if _current_cover != null:
+					_release_cover_for_duty()
+				_task_nav_to(pos)
+		TaskKind.OVERWATCH, TaskKind.HOLD:
+			if task_cover != null and not _task_take_cover(task_cover):
+				task_cover = null
+			if task_cover == null:
+				_task_drop_far_cover()
+				if _current_cover == null:
+					_task_nav_to(pos)
+
+
+## Drops the task. The bot keeps its current cover and falls back to the default AI.
+func clear_task() -> void:
+	task_kind = TaskKind.NONE
+	task_cover = null
+	task_face = Vector3.ZERO
+	task_speed_mult = 1.0
+
+
+func task_arrived() -> bool:
+	if task_cover != null and is_instance_valid(task_cover) and _current_cover == task_cover and is_in_cover:
+		return true
+	return Vector2(global_position.x - task_pos.x, global_position.z - task_pos.z).length() <= TASK_ARRIVE_DIST
+
+
+func took_fire_recently(sec := 3.0) -> bool:
+	return _alive_time - _last_fired_upon_time <= sec
+
+
+func has_visual_contact() -> bool:
+	return _has_intel and _has_visual_los
+
+
+## Last known enemy position (valid while has_intel()).
+func get_threat_pos() -> Vector3:
+	return _last_known_enemy_pos
+
+
+func get_current_cover() -> CoverPoint:
+	if _current_cover != null and is_instance_valid(_current_cover):
+		return _current_cover
+	return null
+
+
+func _task_nav_to(pos: Vector3) -> void:
+	if _nav_agent.target_position.distance_to(pos) > TASK_MOVE_RETARGET:
+		_nav_agent.target_position = pos
+
+
+## A cover the bot is still walking to from afar is not "its" cover for OVERWATCH / HOLD (only a cover it holds, or one within
+## TASK_REPICK_RADIUS, is kept).
+func _task_drop_far_cover() -> void:
+	if _current_cover == null:
+		return
+	if not is_instance_valid(_current_cover):
+		_current_cover = null
+		return
+	if not is_in_cover and Vector2(global_position.x - _current_cover.global_position.x, global_position.z - _current_cover.global_position.z).length() > TASK_REPICK_RADIUS:
+		_release_cover_for_duty()
+		_nav_agent.target_position = global_position
+
+
+## Reserve `cp` and head for it. False when somebody else holds it.
+func _task_take_cover(cp: CoverPoint) -> bool:
+	if cp == _current_cover:
+		return true
+	if cp == null or not is_instance_valid(cp) or not cp.is_available(self):
+		return false
+	if _current_cover != null and is_instance_valid(_current_cover):
+		_current_cover.release(self)
+	_current_cover = cp
+	cp.reserve(self)
+	_nav_agent.target_position = cp.global_position
+	if state == State.SEEK_COVER or state == State.COMBAT_COVER or state == State.FLANKING:
+		state = State.SEEK_COVER
+	is_in_cover = false
+	_no_los_timer = 0.0
+	_cover_stuck_timer = 0.0
+	_cover_progress_pos = global_position
+	return true
+
+
+## No intel and a fireteam task: replaces _evaluate_search_tactics() (same slot as _evaluate_duty() for the garrison).
+func _evaluate_task() -> void:
+	match task_kind:
+		TaskKind.NONE:
+			_evaluate_search_tactics()
+		TaskKind.MOVE_TO, TaskKind.FOLLOW_SLOT:
+			if _current_cover != null:
+				_release_cover_for_duty()
+			_task_nav_to(task_pos)
+		_:
+			_evaluate_task_cover(Vector3.ZERO, false)
+
+
+## Intel and a fireteam task: shooting / reload / medic stay with _process_combat and friends; only the cover choice
+## is dictated by the task (BOUND: go where told; OVERWATCH / HOLD: stay put, no flank / push).
+func _evaluate_task_combat() -> void:
+	match task_kind:
+		TaskKind.MOVE_TO, TaskKind.FOLLOW_SLOT:
+			if _current_cover != null:
+				_release_cover_for_duty()
+			_task_nav_to(task_pos)
+		_:
+			_evaluate_task_cover(_last_known_enemy_pos, true)
+
+
+func _evaluate_task_cover(threat_pos: Vector3, has_threat: bool) -> void:
+	if task_cover != null and not is_instance_valid(task_cover):
+		task_cover = null
+	if task_cover != null:
+		if _current_cover != task_cover:
+			if not _task_take_cover(task_cover):
+				task_cover = null # taken by somebody else: stand at task_pos instead
+		elif not is_in_cover:
+			_task_nav_to(task_cover.global_position)
+	if task_cover == null:
+		var have_cover := _current_cover != null and is_instance_valid(_current_cover)
+		if task_kind == TaskKind.BOUND:
+			if have_cover:
+				_release_cover_for_duty()
+			_task_nav_to(task_pos)
+		else:
+			_task_drop_far_cover()
+			have_cover = _current_cover != null
+		if not have_cover and task_kind != TaskKind.BOUND:
+			var near := _task_pick_near_cover(global_position, threat_pos, has_threat, TASK_REPICK_RADIUS)
+			if near != null and _task_take_cover(near):
+				task_cover = near
+				task_pos = near.global_position
+			else:
+				_task_nav_to(task_pos)
+	# Only change cover when the current one no longer protects against the threat.
+	if has_threat and is_in_cover and _current_cover != null and is_instance_valid(_current_cover) and (task_kind != TaskKind.BOUND or task_arrived()):
+		if not _current_cover.protects_from(threat_pos) and (suppression > 0.30 or not _has_visual_los) and _alive_time >= _task_repick_at:
+			_task_repick_at = _alive_time + TASK_REPICK_COOLDOWN
+			var old := _current_cover
+			var alt := _task_pick_near_cover(old.global_position, threat_pos, true, TASK_REPICK_RADIUS)
+			if alt != null and alt != old:
+				_avoid_cover = old
+				_avoid_cover_timer = 5.0
+				if _task_take_cover(alt):
+					task_cover = alt
+					task_pos = alt.global_position
+					_log_event("cover_switch", {"evading": true, "no_los": not _has_visual_los, "role": Role.keys()[role], "suppression": snappedf(suppression, 0.01), "task": TaskKind.keys()[task_kind]})
+
+
+## Free cover within `radius` of `origin`; with a threat it must protect against it (closest wins).
+func _task_pick_near_cover(origin: Vector3, threat_pos: Vector3, has_threat: bool, radius: float) -> CoverPoint:
+	if _arena == null or not _arena.has_method("get_cover_points"):
+		return null
+	var best: CoverPoint = null
+	var best_score := -INF
+	for raw_cp in _arena.call("get_cover_points"):
+		var cp := raw_cp as CoverPoint
+		if cp == null or not is_instance_valid(cp) or not cp.is_available(self):
+			continue
+		if _avoid_cover != null and cp == _avoid_cover:
+			continue
+		var d := Vector2(cp.global_position.x - origin.x, cp.global_position.z - origin.z).length()
+		if d > radius:
+			continue
+		if has_threat and not cp.protects_from(threat_pos):
+			continue
+		var score := -d + randf_range(-0.5, 0.5)
+		if has_threat and cp.global_position.distance_to(threat_pos) < 4.5:
+			score -= 8.0
+		if score > best_score:
+			best_score = score
+			best = cp
+	return best
+
+
+## Facing from the task (formation sector / outward at the objective) while there is no intel.
+func _face_task(delta: float) -> bool:
+	if fireteam != null and not _has_intel and task_face.length_squared() > 0.01:
+		_face_towards(global_position + task_face, delta)
+		return true
+	return false
+
+
+## Extra target score for fireteam SWAT: enemy engaging a squad-mate > officer > machine gunner.
+func _fireteam_focus_bonus(enemy: SquadBot) -> float:
+	var b := 0.0
+	var t := enemy._target_enemy
+	if t != null and is_instance_valid(t) and t.team == team and t.is_alive() and enemy._has_visual_los:
+		b += FOCUS_TARGETING_ALLY
+	if String(enemy.get_meta("profile", "")) == "officer":
+		b += FOCUS_OFFICER
+	if enemy.role == Role.SUPPORT:
+		b += FOCUS_SUPPORT_MG
+	return b
 
 
 # --- morale (4 Hz) ---
@@ -1235,6 +1468,7 @@ func apply_suppression(amount: float, _from_shooter: Node = null, incoming_dir: 
 	if not is_alive():
 		return
 	wake()
+	_last_fired_upon_time = _alive_time
 	var prev := suppression
 	var behind_valid_cover := is_in_cover and _current_cover != null and is_instance_valid(_current_cover)
 	if behind_valid_cover and _from_shooter != null and is_instance_valid(_from_shooter) and _from_shooter is Node3D:
@@ -1945,8 +2179,14 @@ func _evaluate_tactics() -> void:
 	if not _has_intel:
 		if garrison != null:
 			_evaluate_duty()
+		elif fireteam != null:
+			_evaluate_task()
 		else:
 			_evaluate_search_tactics()
+		return
+
+	if fireteam != null and task_kind != TaskKind.NONE:
+		_evaluate_task_combat()
 		return
 
 	if _is_post_bound() and Vector2(global_position.x - duty_pos.x, global_position.z - duty_pos.z).length() > POST_LEASH:
@@ -2172,6 +2412,14 @@ func _process_movement(_delta: float) -> void:
 		spd = move_speed * leg_mult * abd_mult * bleed_mult * supp_mult
 	if garrison != null and not _has_intel:
 		spd *= _duty_speed_mult
+	elif fireteam != null and not _has_intel and task_kind != TaskKind.NONE:
+		spd *= task_speed_mult
+		if spd < 0.05: # the leader asks this bot to wait (formation cohesion)
+			velocity = Vector3.ZERO
+			if _nav_agent.avoidance_enabled:
+				_nav_agent.set_velocity(Vector3.ZERO) # the RVO agent keeps replaying its last desired velocity otherwise
+			_face_task(_delta)
+			return
 
 	# Immediate sidestep dodge when bullets fly close (even if already near cover)
 	if _dodge_timer > 0.0 and _dodge_dir.length_squared() > 0.01:
@@ -2202,7 +2450,9 @@ func _process_movement(_delta: float) -> void:
 			else:
 				velocity = Vector3.ZERO
 			if not _has_visual_los or state == State.RELOADING or bandaging or bleeding or suppression > 0.55 or _pinned_duck_timer > 0.0 or _burst_pause > 0.12:
-				if _has_intel and not _has_visual_los and _intel_age < 2.5 and not bandaging and state != State.RELOADING and not _current_cover.protects_from(_last_known_enemy_pos):
+				if _face_task(_delta):
+					pass
+				elif _has_intel and not _has_visual_los and _intel_age < 2.5 and not bandaging and state != State.RELOADING and not _current_cover.protects_from(_last_known_enemy_pos):
 					_face_towards(_last_known_enemy_pos, _delta)
 				else:
 					_face_towards(global_position + _current_cover.protection_dir, _delta)
@@ -2214,6 +2464,8 @@ func _process_movement(_delta: float) -> void:
 
 	if _nav_agent.is_navigation_finished():
 		velocity = Vector3.ZERO
+		if fireteam != null and _nav_agent.avoidance_enabled:
+			_nav_agent.set_velocity(Vector3.ZERO) # stop the RVO agent replaying its last velocity (fireteam bots only: old behaviour untouched)
 		return
 
 	var next_pt := _nav_agent.get_next_path_position()
@@ -2238,7 +2490,8 @@ func _process_movement(_delta: float) -> void:
 
 	var desired := dir.normalized() * spd
 	if not _has_visual_los or routing:
-		_face_towards(global_position + dir, _delta)
+		if not _face_task(_delta):
+			_face_towards(global_position + dir, _delta)
 	if _nav_agent.avoidance_enabled:
 		_nav_agent.set_velocity(desired)
 	else:
@@ -2696,6 +2949,8 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 	var coord := _get_coordinator()
 	if coord and coord.get_focus_target() == bot:
 		score += 8.0
+	if fireteam != null:
+		score += _fireteam_focus_bonus(bot)
 	return score
 
 
@@ -2879,6 +3134,7 @@ func on_incoming_fire(shooter: SquadBot) -> void:
 	if not is_alive() or shooter == null or not is_instance_valid(shooter):
 		return
 	wake()
+	_last_fired_upon_time = _alive_time
 	if garrison != null:
 		_since_shot = 0.0
 		garrison.report_stimulus(CampGarrison.Stim.NEAR_MISS, shooter.global_position, self, shooter)

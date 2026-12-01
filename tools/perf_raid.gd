@@ -4,6 +4,7 @@ extends SceneTree
 ## Headless:  Godot --headless --path . --fixed-fps 60 --script res://tools/perf_raid.gd -- ...
 ## Phases: empty camp -> preview (58 bots, ready_hold) -> live first N s -> live after 30 s (N s window).
 ## --no-garrison turns the Phase 2 garrison off (RaidManager.use_garrison = false) for an A/B comparison.
+## --no-fireteam turns the Phase 3 SWAT fireteams off (RaidManager.use_fireteams = false).
 ## --profile enables SquadBot.PROFILE (per-function microsecond counters; adds its own overhead, so FPS numbers
 ## should be taken from a run without --profile). --opt=N sets SquadBot.opt_level (0 = original behaviour).
 
@@ -26,6 +27,8 @@ func _init() -> void:
 			RaidManager.apply_vision_mult = false
 		elif arg == "--no-garrison":
 			RaidManager.use_garrison = false
+		elif arg == "--no-fireteam":
+			RaidManager.use_fireteams = false
 		elif arg == "--novsync":
 			_novsync = true
 		elif arg.begins_with("--opt="):
