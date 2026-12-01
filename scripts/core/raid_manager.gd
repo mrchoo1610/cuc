@@ -33,6 +33,17 @@ static var apply_vision_mult := true
 ## Phase 2a: asymmetric armour/skill profiles (SWAT vs conscript/guard/veteran/officer). Off = pre-2a behaviour
 ## (class-based armour, HQ SUPPORT roles); tools/lethality_report.gd uses it for the BEFORE run.
 static var use_armor_profiles := true
+## Phase 2: enemy garrison (alert level, duties, QRF, morale, 90 % neutralised win). Off = Phase 2a behaviour
+## (every bot released into the 5v5 search AI); tools/lethality_report.gd uses it for the BEFORE run.
+## Physics tick rate while a raid scene is loaded (restored on exit). 58 skinned bots cost ~13-17 ms per physics
+## step on the reference machine (RTX 2060), so 60 Hz cannot hold 60 FPS in a fight; 30 Hz + physics interpolation
+## (enabled in project.godot) did in A/B runs. Tests may set 60 before loading the scene.
+static var raid_physics_hz := 30
+var _prev_physics_hz := 0
+static var use_garrison := true
+const NEUTRALIZED_WIN_FRACTION := 0.90
+const PATROL_FOLLOW_GAP := 2.5 # follower spawns this far behind the leader along the route
+const PATROL_FOLLOW_DELAY := 1.2
 
 @export var config: CampConfig
 
@@ -55,6 +66,9 @@ var _overlay_on := false
 var _roofs_on := true
 var _hud_timer := 0.0
 var _anim_tuning = null
+var garrison: CampGarrison = null
+## True once >= 90 % of the camp is dead or surrendered (Phase 2 win condition, logged once).
+var camp_neutralized := false
 
 @onready var _camp: EnemyCamp = get_node_or_null("../EnemyCamp") as EnemyCamp
 @onready var _units_root: Node3D = get_node_or_null("../Units") as Node3D
@@ -67,6 +81,9 @@ var _anim_tuning = null
 
 
 func _ready() -> void:
+	_prev_physics_hz = Engine.physics_ticks_per_second
+	if raid_physics_hz > 0:
+		Engine.physics_ticks_per_second = raid_physics_hz
 	if _env_node and _env_node.environment:
 		_env_node.environment = _env_node.environment.duplicate()
 	if config == null:
@@ -76,7 +93,7 @@ func _ready() -> void:
 			if (load(PRESET_PATHS[i]) as CampConfig).preset_name == config.preset_name:
 				_preset_index = i
 	_cfg = config.clone()
-	SquadBot.los_cache_frames = LOS_CACHE_FRAMES
+	SquadBot.los_cache_frames = maxi(1, int(round(LOS_CACHE_FRAMES * Engine.physics_ticks_per_second / 60.0))) # 0.25 s at any tick rate
 	if SquadBot.opt_level >= 3:
 		SquadBot.cover_search_radius = COVER_SEARCH_RADIUS
 	call_deferred("rebuild")
@@ -87,6 +104,8 @@ func _exit_tree() -> void:
 	SquadBot.los_cache_frames = 0
 	SquadBot.cover_search_radius = 1.0e9
 	SquadBot.clear_caches()
+	if _prev_physics_hz > 0:
+		Engine.physics_ticks_per_second = _prev_physics_hz
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -111,6 +130,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			spawn_units(true)
 		KEY_SPACE:
 			start_live()
+		KEY_G:
+			if garrison != null:
+				garrison.force_level((garrison.level + 1) % 4, "key G")
 		KEY_TAB:
 			get_tree().change_scene_to_file("res://scenes/demo_range.tscn")
 
@@ -192,10 +214,13 @@ func spawn_units(hold: bool = true) -> void:
 	_suppressions = 0
 	_kills = 0
 	_events_count.clear()
+	camp_neutralized = false
 	_spawn_enemies(hold)
 	_spawn_swat(hold)
 	units_spawned = true
 	is_live = not hold
+	if garrison != null and not hold:
+		garrison.mark_live()
 	_log("Preview: %d enemies, %d SWAT" % [get_alive(1), get_alive(0)])
 	_refresh_hud()
 
@@ -209,6 +234,8 @@ func start_live() -> void:
 			(n as SquadBot).set_ready_hold(false)
 	is_live = true
 	_idle_time = 0.0
+	if garrison != null:
+		garrison.mark_live()
 	_log("Live test started")
 
 
@@ -260,6 +287,7 @@ static func swat_profile_for(role: SquadBot.Role) -> String:
 func _spawn_enemies(hold: bool) -> void:
 	var counters := {}
 	var n := 0
+	var enemy_bots: Array = []
 	for sp in _camp.get_enemy_spawns():
 		var group: String = sp["group"]
 		var gi := int(counters.get(group, 0))
@@ -272,6 +300,94 @@ func _spawn_enemies(hold: bool) -> void:
 			bot.set_dormant(true) # sleeping troops wake on gunshot / hit / radio / proximity
 		bot.set_meta("group_id", int(sp["group_id"]))
 		bot.set_meta("profile", String(sp["profile"]))
+		enemy_bots.append(bot)
+	if use_garrison:
+		_setup_garrison(enemy_bots)
+
+
+## Phase 2: garrison node, morale and duties (tower / gate / HQ = post, patrol = route, barrack = sleep).
+func _setup_garrison(enemy_bots: Array) -> void:
+	garrison = CampGarrison.new()
+	garrison.name = "CampGarrison"
+	add_child(garrison)
+	garrison.level_changed.connect(_on_alert_changed)
+	var routes := _camp.get_patrol_routes()
+	var patrol_members: Dictionary = {} # group_id -> Array of bots (spawn order)
+	var clean_routes: Dictionary = {} # group_id -> navmesh-reachable waypoints
+	var nav_ref := _nav_reference()
+	for raw in enemy_bots:
+		var bot := raw as SquadBot
+		var group := String(bot.get_meta("group"))
+		bot.morale = EnemyMorale.new(String(bot.get_meta("profile")))
+		match group:
+			"patrol":
+				var gid := int(bot.get_meta("group_id"))
+				if gid >= 0 and gid < routes.size() and not clean_routes.has(gid):
+					clean_routes[gid] = _reachable_waypoints(routes[gid], nav_ref)
+				var route: PackedVector3Array = clean_routes.get(gid, PackedVector3Array())
+				if route.size() >= 2:
+					var members: Array = patrol_members.get(gid, [])
+					var k := members.size()
+					members.append(bot)
+					patrol_members[gid] = members
+					if k == 0 and not _nav_reachable(nav_ref, bot.position):
+						bot.position = route[0] # the generated spawn slot sits on a navmesh pocket: start on the loop instead
+					if k > 0:
+						_place_patrol_follower(bot, members[0] as SquadBot, route, k)
+					bot.set_duty("patrol", bot.position, bot.rotation.y, route)
+					bot.set_duty_start_delay(PATROL_FOLLOW_DELAY * float(k))
+				else:
+					bot.set_duty("post", bot.position, bot.rotation.y)
+			"barrack":
+				bot.set_duty("sleep", bot.position, bot.rotation.y)
+			_:
+				bot.set_duty("post", bot.position, bot.rotation.y)
+	garrison.setup(_camp, enemy_bots)
+	for raw in enemy_bots:
+		(raw as SquadBot).garrison = garrison
+
+
+## Navmesh point every patrol route is validated against (camp centre: towers / rooms / gates are reachable from it).
+func _nav_reference() -> Vector3:
+	var c := _camp.get_camp_bounds().get_center()
+	return NavigationServer3D.map_get_closest_point(_camp.get_navigation_map(), Vector3(c.x, 0.0, c.z))
+
+
+func _nav_reachable(ref: Vector3, p: Vector3) -> bool:
+	var path := NavigationServer3D.map_get_path(_camp.get_navigation_map(), ref, p, true)
+	return not path.is_empty() and path[path.size() - 1].distance_to(p) <= 1.0
+
+
+## EnemyCamp routes can contain waypoints on isolated navmesh pockets; patrols only use the reachable ones.
+func _reachable_waypoints(route: PackedVector3Array, ref: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in route:
+		if _nav_reachable(ref, p):
+			out.append(p)
+	return out
+
+
+## The second (third, ...) member of a patrol trails the leader by ~2.5 m along the route instead of starting half a loop away.
+func _place_patrol_follower(bot: SquadBot, leader: SquadBot, route: PackedVector3Array, k: int) -> void:
+	var best := 0
+	var best_d := INF
+	for i in route.size():
+		var d := Vector2(route[i].x - leader.position.x, route[i].z - leader.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = i
+	var prev := route[(best - 1 + route.size()) % route.size()]
+	var back := prev - leader.position
+	back.y = 0.0
+	if back.length_squared() < 0.01:
+		return
+	var target := leader.position + back.normalized() * PATROL_FOLLOW_GAP * float(k)
+	bot.position = NavigationServer3D.map_get_closest_point(_camp.get_navigation_map(), target)
+	bot.rotation.y = leader.rotation.y
+
+
+func _on_alert_changed(old_level: int, new_level: int, reason: String) -> void:
+	_log("Alert %s -> %s: %s" % [garrison.level_name(old_level), garrison.level_name(new_level), reason])
 
 
 func _spawn_swat(hold: bool) -> void:
@@ -333,14 +449,19 @@ func _get_anim_tuning():
 		_anim_tuning = BotAnimator.default_tuning().duplicate()
 		_anim_tuning.lod_mid_dist = ANIM_LOD_MID
 		_anim_tuning.lod_far_dist = ANIM_LOD_FAR
-		_anim_tuning.lod_mid_interval = ANIM_LOD_MID_INTERVAL
-		_anim_tuning.lod_far_interval = ANIM_LOD_FAR_INTERVAL
+		_anim_tuning.lod_mid_interval = maxi(1, int(round(ANIM_LOD_MID_INTERVAL * Engine.physics_ticks_per_second / 60.0))) # same pose rate at any tick rate
+		_anim_tuning.lod_far_interval = maxi(1, int(round(ANIM_LOD_FAR_INTERVAL * Engine.physics_ticks_per_second / 60.0))) # same pose rate at any tick rate
 	return _anim_tuning
 
 
 func _clear_units() -> void:
 	units_spawned = false
 	is_live = false
+	if garrison != null:
+		garrison.auto_tick = false
+		garrison.queue_free()
+		garrison = null
+	camp_neutralized = false
 	SquadBot.clear_caches()
 	for root in [_units_root, _projectiles_root, _vfx_root]:
 		if root == null:
@@ -434,12 +555,33 @@ func record_kill(killer: Node, victim: Node) -> void:
 		_log("Camp cleared!")
 	elif get_alive(0) == 0 and units_spawned:
 		_log("SWAT eliminated")
+	_check_neutralized()
+
+
+## Dead + surrendered enemies (Phase 2). 0 without a garrison.
+func get_neutralized() -> int:
+	return int(garrison.get_summary()["neutralized"]) if garrison != null else 0
+
+
+## Win rule A4: >= 90 % of the enemies dead or surrendered. Logged once; the "Camp cleared!" log above stays for 100 % kills.
+func _check_neutralized() -> void:
+	if camp_neutralized or garrison == null or not units_spawned:
+		return
+	var total := get_unit_count(1)
+	if total <= 0:
+		return
+	var neutral := get_neutralized()
+	if float(neutral) >= NEUTRALIZED_WIN_FRACTION * float(total):
+		camp_neutralized = true
+		_log("Camp neutralized (%d%%)" % int(round(100.0 * float(neutral) / float(total))))
 
 
 func record_event(bot: Node, type: String, _data: Dictionary = {}) -> void:
 	_events_count[type] = int(_events_count.get(type, 0)) + 1
-	if type == "flashbang_thrown" or type == "sidearm_drawn":
+	if type == "flashbang_thrown" or type == "sidearm_drawn" or type == "surrendered" or type == "routed" or type == "rallied":
 		_log("%s: %s" % [(bot as SquadBot).bot_name if bot is SquadBot else "Unit", type])
+	if type == "surrendered":
+		_check_neutralized()
 
 
 func _physics_process(delta: float) -> void:
@@ -504,9 +646,14 @@ func _refresh_hud() -> void:
 	lines.append("FPS: %d   Physics: %.2f ms" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 	lines.append("Alive  SWAT: %d/%d   Enemy: %d/%d   %s" % [get_alive(0), get_unit_count(0), get_alive(1), get_unit_count(1), "LIVE" if is_live else ("PREVIEW" if units_spawned else "no units")])
 	lines.append("Shots %d  Hits %d  Kills %d" % [_shots, _hits, _kills])
+	if garrison != null:
+		var gs := garrison.get_summary()
+		lines.append("Alert: %s (t=%ds) | Morale avg %d | Rout %d | Surr %d | Neutralized %d/%d" % [
+			garrison.level_name(), int(gs["time_in_level"]), int(round(float(gs["morale_avg"]))), int(gs["routing"]),
+			int(gs["surrendered"]), int(gs["neutralized"]), int(gs["total"])])
 	lines.append(_swat_kit_line())
 	lines.append("")
 	lines.append("[R] new seed  [1-4] preset  [T] overlay  [H] roofs")
-	lines.append("[P] preview units  [Space] live test  [Tab] demo range")
+	lines.append("[P] preview units  [Space] live test  [G] alert level +1  [Tab] demo range")
 	lines.append("[WASD] pan  [Q/E] rotate  [wheel] zoom")
 	_hud.set_info("\n".join(lines))

@@ -585,3 +585,275 @@ static func get_profile(key: String) -> Dictionary   # giải "inherit", trả b
   4. Conscript: phát ngực đầu tiên luôn gây chảy máu.
   5. Reaction: bot conscript không bắn trước 0.9s sau khi thấy mục tiêu mới.
 - Mục tiêu tham chiếu (để hiệu chỉnh, không phải DoD cứng): trong camp raid **chưa có AI chiến dịch**, tỉ lệ "số phát trúng trung bình đến khi chết" SWAT/lính ≈ 1.8–2.5×; nếu > 3× → giảm coverage/helmet SWAT (tránh "trâu máu").
+
+---
+
+# PHASE 2 — GARRISON: ALERT LEVEL, NHIỆM VỤ GÁC/TUẦN TRA, MORALE (làm sau 2a)
+
+## P2.0 Hiện trạng (vấn đề cần sửa)
+- `start_live()` thả mọi bot ra AI 5v5. Địch không có intel nên chạy `_evaluate_search_tactics()` và đi lùng theo `_default_advance_reference()`, vốn là toạ độ của đấu trường 5v5, không phải của trại. Hậu quả: lính gác, tháp canh và tuần tra **bỏ vị trí đi lang thang**.
+- Không có alert level chung. Mỗi bot tự tỉnh qua `_alert_timer` hoặc qua radio của 1 bot khác. Barrack tỉnh **ngay** khi nghe súng, trong khi spec 4.1 muốn trễ 5–10 s.
+- `get_patrol_routes()` có dữ liệu nhưng chưa nơi nào dùng.
+- Chưa có morale, rout, surrender (A3, A4).
+
+## P2.1 File
+```
+scripts/ai/camp_garrison.gd   # MỚI  class_name CampGarrison extends Node — alert level, stimulus, QRF, body discovery, patrol check-in
+scripts/ai/enemy_morale.gd    # MỚI  class_name EnemyMorale extends RefCounted — thuần, không đụng scene
+scripts/ai/squad_bot.gd       # SỬA  duty (post/patrol/sleep), hook garrison, morale, rout, surrender
+scripts/core/raid_manager.gd  # SỬA  tạo garrison, gán duty, HUD, win check 90%, phím G
+scripts/ui/raid_hud.gd        # SỬA  dòng Alert / Morale
+tools/test_garrison.gd        # MỚI  tests
+tools/lethality_report.gd     # SỬA  thêm cột neutralized %, routs, surrenders, t_alert, t_combat
+docs/GARRISON.md              # MỚI  mô tả luật + bảng số liệu đo
+```
+Mọi tính năng chỉ bật khi `bot.garrison != null`. Điều kiện đó chỉ đúng với địch trong RaidManager, khi `RaidManager.use_garrison := true` (static). 5v5 và BattleManager **giữ nguyên hành vi** (regression).
+
+## P2.2 `CampGarrison`
+```gdscript
+enum Level { CALM, SUSPICIOUS, ALERT, COMBAT }
+enum Stim { GUNSHOT_LOUD, GUNSHOT_SUPPRESSED, SAW_BODY, TOOK_HIT, CONTACT, PATROL_MISSING, NEAR_MISS }
+signal level_changed(old_level: int, new_level: int, reason: String)
+var level := Level.CALM
+var last_stimulus_pos := Vector3.ZERO
+func setup(camp: EnemyCamp, bots: Array[SquadBot]) -> void
+func report_stimulus(kind: Stim, pos: Vector3, reporter: SquadBot) -> void
+func report_contact(reporter: SquadBot, enemy: SquadBot) -> void   # bắt đầu đếm radio
+func on_enemy_died(bot: SquadBot) -> void                          # body list, morale event, patrol tracking
+func force_level(l: Level, reason := "debug") -> void              # phím G / tests
+func get_stats() -> Dictionary  # {level, t_suspicious, t_alert, t_combat, routs, surrenders, qrf_sent, bodies_found}
+func tick(delta: float) -> void  # gọi từ _physics_process; tests gọi trực tiếp với delta giả lập
+```
+Garrison tick trong `_physics_process`. Logic nặng chạy **1 Hz** (`POLL := 1.0`). Radio timer chạy mỗi frame vì rẻ.
+
+### Chuyển mức
+Mức đi lên ngay khi có stimulus. Mức đi xuống chỉ qua decay.
+
+| Stimulus | Mức tối thiểu sau stimulus |
+|---|---|
+| GUNSHOT_SUPPRESSED (bot nghe được, tức là nằm trong noise_radius của súng SD), NEAR_MISS (đạn sượt, không trúng), SAW_BODY | SUSPICIOUS |
+| GUNSHOT_LOUD (súng không giảm thanh), TOOK_HIT (bị trúng mà còn sống), PATROL_MISSING | ALERT |
+| CONTACT xác nhận: reporter **còn sống và vẫn là combatant sau `RADIO_DELAY = 1.0 s`** kể từ lúc thấy SWAT | COMBAT |
+
+- Ý đồ thiết kế: SWAT hạ gọn một lính trong 1 s (súng SD, headshot) thì trại **không** báo động. Luật này thưởng cho stealth và coordinated takedown, Phase 4 sẽ dùng.
+- TOOK_HIT xử lý giống CONTACT: nếu lính bị trúng nhưng chết trước RADIO_DELAY thì mức không tăng.
+- Decay:
+  - SUSPICIOUS → CALM sau 45 s không có stimulus.
+  - ALERT → SUSPICIOUS sau 90 s không có stimulus.
+  - **Trại đã từng lên COMBAT thì mức sàn là ALERT**, không về CALM hay SUSPICIOUS nữa.
+- Hằng số đặt dạng `const` ở đầu file, ghi chú [Unverified]. Chỉnh ở Phase 5.
+
+### Hiệu ứng theo mức
+- **CALM:**
+  - Bot làm duty (P2.3).
+  - Giữ nón nhìn hẹp hiện có (`_alert_timer <= 0`).
+- **SUSPICIOUS:**
+  - Chọn **1 cặp điều tra**: 2 bot awake gần `last_stimulus_pos` nhất, không lấy tower.
+  - Gán `investigate(pos)` cho cặp này: đi nhanh tới điểm, nhìn quanh 6 s, rồi về duty.
+  - Mọi bot awake: đặt `_alert_timer = max(.., 10)` để mở nón nhìn rộng.
+  - Barrack vẫn ngủ.
+- **ALERT:**
+  - **Barrack:**
+    - Mỗi bot gọi `schedule_wake(randf_range(5,10))`. Đây là bộ đếm ngược; hết giờ thì gọi `wake()`.
+    - Bị trúng đạn hoặc địch tới gần ≤ 8 m thì tỉnh ngay (giữ logic proximity hiện có).
+  - **QRF:**
+    - Khi barrack tỉnh, gom tối đa **2 tổ × 6**, ưu tiên bot gần `last_stimulus_pos`.
+    - Gán intel `last_stimulus_pos` cho QRF, theo cơ chế giống `on_squad_radio_callout`, để AI combat hiện có tự tiến tới.
+    - Barrack còn lại: giữ cover gần barrack (duty = post tại cửa barrack gần nhất).
+  - **Tower, gate, HQ:** giữ post (không đi lùng), mở nón nhìn rộng.
+- **COMBAT:**
+  - Mọi bot awake. Barrack nào chưa tỉnh thì rút delay xuống ≤ 2 s.
+  - Broadcast vị trí SWAT gần nhất đã biết cho mọi bot **chưa có intel**: 1 lần mỗi 2 s, sai số ±3 m.
+  - Tower, gate, HQ **vẫn không rời post**. Ngoại lệ: post bị flank, tức là có địch sau lưng ≤ 15 m.
+    - Các bot này vẫn dùng combat AI.
+    - Riêng `_pick_best_cover` chỉ được chọn trong bán kính `POST_LEASH = 8 m` quanh post.
+
+### Body discovery & patrol check-in (poll 1 Hz)
+- **Body:**
+  - Garrison giữ danh sách xác địch chưa bị phát hiện.
+  - Mỗi poll, xét các bot awake khi trại chưa lên COMBAT.
+  - Nếu một xác cách bot ≤ 20 m, nằm trong nón nhìn và có LOS (kiểm bằng 1 raycast):
+    - Báo `SAW_BODY` tại vị trí xác.
+    - Đánh dấu xác đó đã bị phát hiện.
+- **Patrol:**
+  - Garrison theo dõi từng `group_id` tuần tra.
+  - Khi 1 thành viên chết mà **chưa có ai CONTACT hoặc SAW_BODY** về bot đó, garrison đếm 30 s.
+  - Hết 30 s thì báo `PATROL_MISSING` tại vị trí chết.
+
+## P2.3 Duty trong `SquadBot`
+```gdscript
+var garrison: CampGarrison = null
+var duty := ""                         # "post" | "patrol" | "sleep" | "" (không duty)
+var duty_pos := Vector3.ZERO
+var duty_yaw := 0.0
+var duty_route := PackedVector3Array()
+var _duty_idx := 0
+var _duty_pause := 0.0
+var _investigate_pos := Vector3.ZERO
+var _investigate_timer := 0.0           # >0 ⇒ đang điều tra
+var _wake_delay := -1.0                 # >=0 ⇒ đang đếm để tỉnh
+var morale: EnemyMorale = null
+var surrendered := false
+var routing := false
+func set_duty(kind: String, pos: Vector3, yaw: float, route := PackedVector3Array()) -> void
+func investigate(pos: Vector3) -> void
+func schedule_wake(delay: float) -> void
+func is_combatant() -> bool             # alive and not surrendered
+```
+- **Trong `_evaluate_tactics()`:** nếu `garrison != null and not _has_intel` thì gọi `_evaluate_duty()` thay cho `_evaluate_search_tactics()`.
+  - `post`:
+    - Cách `duty_pos` > 1.5 m thì đi bộ về post.
+    - Tới nơi thì đứng hoặc nấp, quay về hướng `duty_yaw`.
+    - Tower và gate quét ±40° mỗi 4–6 s.
+  - `patrol`:
+    - Đi vòng `duty_route` (loop) ở **tốc độ đi bộ** `move_speed × PATROL_SPEED_MULT (0.40)`.
+    - Dừng 1.5–3 s ở mỗi waypoint.
+    - Cặp tuần tra: bot thứ 2 đi sau bot 1 khoảng 2–3 m. Cách làm đơn giản: cùng route, cùng start index, khởi hành trễ 1.2 s.
+  - `investigate` được ưu tiên hơn duty khi `_investigate_timer > 0`.
+  - Ở mức ALERT và COMBAT:
+    - Bot `post` vẫn về post khi mất intel, không đi lùng.
+    - Bot QRF và barrack không có post dùng search hiện có, nhưng **lấy `garrison.last_stimulus_pos` làm tham chiếu** thay cho `_default_advance_reference()`.
+- **`_process_movement`:** thêm hệ số `_duty_speed_mult`, chỉ áp dụng khi bot không có intel. Giá trị: 1.0 mặc định, 0.40 khi patrol, 0.65 khi investigate.
+- **Hooks** (chỉ khi `garrison != null`):
+  - `on_enemy_gunshot`:
+    - Báo `GUNSHOT_SUPPRESSED` nếu `WeaponSpecs.is_suppressed(shooter.weapon_kind)`, còn lại báo `GUNSHOT_LOUD`.
+    - Bot **dormant** không `wake()` ngay:
+      - Súng to: `schedule_wake(randf_range(5,10))`.
+      - Súng SD trong noise_radius: `schedule_wake(randf_range(3,6))`.
+  - Perception thấy SWAT: gọi `garrison.report_contact(self, enemy)`.
+  - `take_anatomical_hit` mà bot còn sống: báo `TOOK_HIT`, qua radio delay như CONTACT.
+  - Đạn bay sượt gần (đã có `apply_suppression` / `on_incoming_fire`): báo `NEAR_MISS`.
+  - `_die`: gọi `garrison.on_enemy_died(self)`.
+  - Tên biến và hàm trong code thật có thể khác spec. Subagent làm theo code hiện có và ghi lại chỗ lệch.
+
+## P2.4 `EnemyMorale` (thuần)
+```gdscript
+const BASE := {"conscript": 40.0, "guard": 60.0, "veteran": 85.0, "officer": 90.0, "": 60.0}
+const ROUT_BELOW := 25.0
+const RALLY_ABOVE := 35.0
+const SURRENDER_BELOW := 10.0
+const SURRENDER_RANGE := 6.0
+enum State { STEADY, SHAKEN, ROUT, SURRENDER }
+var value: float
+var base: float
+var routing := false   # hysteresis
+func _init(profile := "") -> void
+func on_event(kind: String) -> void
+func tick(delta: float, ctx: Dictionary) -> void
+	# ctx: suppression (0..1), near_officer (bool), allies_near (int, ≤15 m), enemies_visible (int)
+func state(enemy_dist_with_los: float) -> State   # INF nếu không thấy địch
+```
+| Sự kiện / điều kiện | Δ morale |
+|---|---|
+| `ally_died_near` (đồng đội chết ≤ 10 m) | −15 |
+| `officer_died` (bất kỳ sĩ quan nào trong trại, tính 1 lần/sĩ quan) | −20 |
+| `wounded` (bị trúng còn sống) | −10 |
+| `flanked` (trúng từ sau lưng theo `_is_rear_hit`, hoặc thấy SWAT ở 2 hướng lệch > 90° trong 3 s) | −10 |
+| `camp_combat` (trại lên COMBAT, 1 lần) | −5 |
+| `suppression ≥ 0.6` | −6/s |
+| `near_officer` (sĩ quan sống ≤ 15 m) | +3/s, tối đa bằng `base` |
+| `allies_near ≥ enemies_visible` và suppression < 0.3 | +1/s, tối đa bằng `base` |
+
+- Morale clamp trong 0..100.
+- Xác định state theo thứ tự:
+  1. `value < SURRENDER_BELOW` **và** `enemy_dist_with_los ≤ SURRENDER_RANGE` → SURRENDER.
+  2. `value < ROUT_BELOW` → ROUT. Bot đang ROUT thì giữ ROUT cho tới khi `value ≥ RALLY_ABOVE`.
+  3. `value < 50` → SHAKEN.
+  4. Còn lại → STEADY.
+- SHAKEN: spread × 1.15, không chủ động flank. Đây chỉ là chỉnh nhẹ trong SquadBot.
+- Các hằng số là [Unverified], chỉnh ở Phase 5.
+
+### Hành vi trong `SquadBot`
+- Morale tick 4 Hz bằng timer, chỉ áp dụng cho địch có garrison. Khi sĩ quan chết, garrison phát `officer_died` cho mọi địch còn sống.
+- **ROUT:**
+  - Đặt `routing = true`.
+  - Chạy về rally point, là tâm HQ (room "hq" từ `get_rooms()`). Fallback: điểm trong trại xa SWAT gần nhất.
+  - Không bắn, trừ khi SWAT ≤ 8 m và có LOS.
+  - Hết rout khi đủ cả 3 điều kiện: đã tới rally, 10 s không bị bắn, morale ≥ RALLY_ABOVE. Sau đó duty = post tại rally.
+- **SURRENDER:**
+  - Đặt `surrendered = true`, dừng lại, thả súng (`_drop_weapon_with_physics`), đặt `disarmed = true`, ngồi xuống (crouch).
+  - Dùng pose disarmed hiện có. Chưa có anim giơ tay, ghi vào known issues.
+  - Không bắn, không di chuyển.
+  - SWAT không chọn làm mục tiêu: `_can_see_enemy` và perception bỏ qua bot có `not is_combatant()`. Đạn lạc vẫn có thể trúng (giữ vật lý).
+  - Overhead label hiện "SURR".
+- Ghi sự kiện bằng `RaidManager.record_event(bot, "surrendered" | "routed" | "rallied")`.
+
+## P2.5 `RaidManager`
+- Thêm `static var use_garrison := true`.
+- Sau `_spawn_enemies`:
+  - Tạo `CampGarrison` làm con của RaidManager, gọi `setup(camp, enemy_bots)`.
+  - Gán duty theo group:
+    - tower, gate, HQ → `post`, dùng pos/yaw lúc spawn.
+    - patrol → `patrol` với `get_patrol_routes()[group_id]`. Route rỗng thì fallback về post.
+    - barrack → `sleep` (dormant như hiện tại).
+- Morale: `bot.morale = EnemyMorale.new(profile)`.
+- Neutralized = số chết + số surrendered.
+- **Win** (A4): neutralized ≥ 90% số địch thì:
+  - Log "Camp neutralized (xx%)".
+  - Đặt match outcome giống chỗ đang log "Camp cleared!".
+- HUD thêm dòng: `Alert: COMBAT (t=42s) | Morale avg 48 | Rout 3 | Surr 1 | Neutralized 34/50`.
+- Phím **G** (debug): `force_level(next)`.
+- Mỗi lần đổi mức, log kèm lý do, ví dụ "GUNSHOT_LOUD by S1-2 @ (x,z)".
+- Overhead label địch thêm ký hiệu trạng thái cá nhân:
+  - `zZ` = đang ngủ.
+  - `?` = đang điều tra.
+  - `!` = có intel.
+  - `RUN` = rout.
+  - `SURR` = đầu hàng.
+
+## P2.6 Tests — `tools/test_garrison.gd`
+Yêu cầu chung: `extends SceneTree`, chạy được cả windowed lẫn headless, kết thúc bằng `quit(0|1)`, in `RESULT: N checks, M failed` và `TEST_GARRISON: PASS|FAIL`.
+
+1. **EnemyMorale thuần:**
+   - Conscript 40, sau 2× `ally_died_near` còn 10 → ROUT.
+   - Thêm `wounded` → 0. SURRENDER chỉ khi `enemy_dist ≤ 6`; ở 10 m vẫn là ROUT.
+   - `near_officer` trong 10 s làm morale tăng nhưng không vượt base.
+   - Morale clamp trong 0..100.
+   - ROUT → rally cần morale ≥ 35 (hysteresis).
+2. **Garrison transitions** (đơn vị: gọi `tick(delta)` giả lập, reporter là bot thật hoặc stub):
+   - LOUD → ALERT.
+   - SD → SUSPICIOUS.
+   - Decay đúng 45 s / 90 s.
+   - Đã COMBAT thì mức sàn là ALERT.
+   - CONTACT mà reporter chết trước 1.0 s → không lên COMBAT.
+   - CONTACT mà reporter còn sống → lên COMBAT trong khoảng 1.0–1.2 s.
+3. **Scene l2, trạng thái yên** (SWAT giữ ready_hold, địch live). Sau 20 s:
+   - Level vẫn CALM.
+   - Mọi bot `post` cách post ≤ 2 m.
+   - Mỗi bot `patrol` đã đi ≥ 10 m và nằm gần route (≤ 3 m tới polyline).
+   - Barrack vẫn dormant.
+   - Test này bắt lỗi lang thang ở P2.0.
+4. **Scene, súng to:** 1 SWAT bắn `ar` không giảm thanh (gọi `_emit_gunshot_audio` hoặc tương đương) trong noise_radius của ≥ 1 địch.
+   - Trại lên ALERT trong ≤ 1 s.
+   - Không barrack nào tỉnh trước 5 s, trừ trường hợp proximity.
+   - Mọi barrack tỉnh trước 11 s.
+   - QRF ≤ 12 bot, có intel trỏ tới `last_stimulus_pos`.
+5. **Scene, súng SD:** bắn `ar_sd` (noise 12) cách địch gần nhất 15 m. Level không đổi, khớp §9 PLAN.
+6. **Patrol missing:**
+   - Giết 1 bot tuần tra (gọi `_die(null)`) ở xa mọi bot khác. Sau 30 s (cộng thời gian poll), trại lên ALERT với lý do PATROL_MISSING.
+   - Biến thể: có bot thấy xác trước thì trại lên SUSPICIOUS và một cặp điều tra được gán.
+7. **Surrender:** ép morale về 5 và đặt SWAT cách ≤ 6 m có LOS.
+   - Bot chuyển sang `surrendered` và `disarmed`.
+   - Perception của SWAT không chọn bot đó.
+   - Số neutralized tăng.
+8. **Regression:**
+   - Bot không có garrison vẫn chạy `_evaluate_search_tactics` như cũ.
+   - `test_armor`, `test_weapons`, `test_camp`, `test_anim_suite` pass như trước.
+- Mô phỏng dài (30 s trở lên): ưu tiên gọi `garrison.tick()` với delta giả lập; nếu cần scene thật thì dùng `Engine.time_scale` ≤ 4. Ghi rõ đã làm cách nào.
+
+## P2.7 Đo & DoD
+- **Đo:**
+  - `lethality_report.gd`: khi `use_garrison` bật, thêm các cột neutralized %, routs, surrenders, `t_alert`, `t_combat` (giây tính từ lúc live) và số QRF.
+  - Ghi bảng trước/sau Phase 2 (l3, 12 trận) vào `docs/GARRISON.md`.
+- **Kỳ vọng định tính** (không phải DoD cứng, vì AI SWAT chưa có chiến thuật):
+  - Địch **không** còn lang thang khi CALM.
+  - `t_alert` > 0, tức là SWAT phải vào gần mới bị phát hiện.
+  - Có rout hoặc surrender trong trận dài.
+- **Hiệu năng:**
+  - l3 live vẫn ≥ 60 FPS (vsync) như Phase 2a, đo bằng `tools/perf_raid.gd`.
+  - Mỗi lần garrison poll tốn ≤ 0.3 ms.
+- **DoD:**
+  - Tests P2.6 pass khi chạy windowed.
+  - Regression pass.
+  - Hiệu năng giữ được.
+  - `docs/GARRISON.md` có số liệu.

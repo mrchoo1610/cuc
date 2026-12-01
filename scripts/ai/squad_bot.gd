@@ -272,6 +272,52 @@ var _press_valid := false
 var _press_all := PackedVector3Array()
 var _press_injured := PackedVector3Array()
 
+# --- Phase 2 garrison (all inert while garrison == null: 5v5 / BattleManager path) ---
+const PATROL_SPEED_MULT := 0.40
+const INVESTIGATE_SPEED_MULT := 0.65
+const RETURN_SPEED_MULT := 0.65
+const POST_LEASH := 8.0 # post bots only take cover within this radius of their post
+const POST_FLANK_RANGE := 15.0 # an enemy this close behind the post releases the leash
+const INVESTIGATE_LOOK_TIME := 6.0
+const INVESTIGATE_MAX_TIME := 30.0
+const MORALE_TICK := 0.25 # 4 Hz
+const RALLY_QUIET_TIME := 10.0 # s without being shot at before a routing bot may rally
+const RALLY_ARRIVE_DIST := 4.0
+const MORALE_ALLY_RADIUS := 15.0
+const MORALE_OFFICER_RADIUS := 15.0
+const FLANK_SEEN_ANGLE_DEG := 90.0
+const FLANK_SEEN_WINDOW := 3.0
+const FLANK_EVENT_COOLDOWN := 6.0
+
+var garrison: CampGarrison = null
+var duty := "" # "post" | "patrol" | "sleep" | "" (no duty)
+var duty_pos := Vector3.ZERO
+var duty_yaw := 0.0
+var duty_route := PackedVector3Array()
+var morale: EnemyMorale = null
+var surrendered := false
+var routing := false
+var _duty_idx := 0
+var _duty_pause := 0.0
+var _duty_start_delay := 0.0
+var _duty_speed_mult := 1.0
+var _duty_scan_timer := 0.0
+var _duty_scan_off := 0.0
+var _duty_arrived := false
+var _duty_stuck := 0.0
+var _investigate_pos := Vector3.ZERO
+var _investigate_timer := 0.0 # > 0 => investigating
+var _investigate_look := -1.0 # >= 0 => arrived, looking around
+var _wake_delay := -1.0 # >= 0 => counting down to wake()
+var _morale_accum := 0.0
+var _rally_pos := Vector3.ZERO
+var _since_shot := 99.0 # seconds since this bot was shot at / hit (rout rally rule)
+var _post_flanked := false
+var _flank_seen_dir := Vector3.ZERO
+var _flank_seen_time := -99.0
+var _flank_seen_id := 0
+var _flank_event_cd := 0.0
+
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _visual_root: Node3D = $VisualRoot
 @onready var _placeholder_rig: Node3D = $VisualRoot/PlaceholderRig
@@ -341,8 +387,322 @@ func wake() -> void:
 	if not dormant:
 		return
 	set_dormant(false)
+	_wake_delay = -1.0
 	_rethink_timer = randf_range(0.05, 0.4)
 	_burst_pause = minf(_burst_pause, 0.3)
+
+
+# =================================================================================================
+# Phase 2 garrison API (duty, investigate, delayed wake, morale-driven rout / surrender)
+# =================================================================================================
+func set_duty(kind: String, pos: Vector3, yaw: float, route := PackedVector3Array()) -> void:
+	duty = kind
+	duty_pos = pos
+	duty_yaw = yaw
+	duty_route = route
+	_duty_arrived = false
+	_duty_pause = 0.0
+	_duty_idx = 0
+	if kind == "patrol" and route.size() >= 2:
+		# start on the waypoint after the nearest one (the spawn slot sits on a waypoint)
+		var best := 0
+		var best_d := INF
+		for i in route.size():
+			var d := Vector2(route[i].x - pos.x, route[i].z - pos.z).length()
+			if d < best_d:
+				best_d = d
+				best = i
+		_duty_idx = (best + 1) % route.size()
+
+
+func investigate(pos: Vector3) -> void:
+	_investigate_pos = pos
+	_investigate_timer = INVESTIGATE_MAX_TIME
+	_investigate_look = -1.0
+	_nav_agent.target_position = pos
+	_duty_arrived = false
+
+
+func set_duty_start_delay(seconds: float) -> void:
+	_duty_start_delay = seconds
+
+
+func is_investigating() -> bool:
+	return _investigate_timer > 0.0
+
+
+## Starts / shortens a countdown after which a dormant bot wakes (keeps the earlier of two timers).
+func schedule_wake(delay: float) -> void:
+	if not dormant:
+		return
+	if _wake_delay < 0.0 or delay < _wake_delay:
+		_wake_delay = maxf(0.0, delay)
+
+
+func is_combatant() -> bool:
+	return state != State.DEAD and not surrendered
+
+
+func has_intel() -> bool:
+	return _has_intel
+
+
+func widen_vision(seconds: float) -> void:
+	_alert_timer = maxf(_alert_timer, seconds)
+
+
+func get_alert_timer() -> float:
+	return _alert_timer
+
+
+func has_los_point(from: Vector3, to: Vector3) -> bool:
+	return _point_has_los_to(from, to)
+
+
+## Position-only intel (QRF order / COMBAT broadcast), no target bot.
+func receive_garrison_intel(pos: Vector3) -> void:
+	if not is_combatant() or routing:
+		return
+	_has_intel = true
+	_last_known_enemy_pos = pos
+	_intel_age = 0.5
+	_has_search_target = false
+	_investigate_timer = 0.0
+	_alert_timer = maxf(_alert_timer, 8.0)
+
+
+## True for post bots that must stay near their post (garrison only; released when flanked).
+func _is_post_bound() -> bool:
+	return garrison != null and duty == "post" and not routing and not surrendered and not _post_flanked
+
+
+func _update_post_flank() -> void:
+	_post_flanked = false
+	if duty != "post" or not _has_intel or _target_enemy == null or not is_instance_valid(_target_enemy):
+		return
+	var to := _target_enemy.global_position - duty_pos
+	to.y = 0.0
+	if to.length() > POST_FLANK_RANGE or to.length_squared() < 0.01:
+		return
+	var fwd := Vector3(-sin(duty_yaw), 0.0, -cos(duty_yaw))
+	_post_flanked = fwd.dot(to.normalized()) < 0.0
+
+
+## Instead of _evaluate_search_tactics() while a garrison bot has no intel: investigate > rout > duty.
+func _evaluate_duty() -> void:
+	if routing:
+		_evaluate_rout()
+		return
+	if _investigate_timer > 0.0:
+		_release_cover_for_duty()
+		_duty_speed_mult = INVESTIGATE_SPEED_MULT
+		if _investigate_look < 0.0:
+			_nav_agent.target_position = _investigate_pos
+		return
+	match duty:
+		"post":
+			_release_cover_for_duty()
+			var to := duty_pos - global_position
+			to.y = 0.0
+			if to.length() > 1.5:
+				_nav_agent.target_position = duty_pos
+				_duty_speed_mult = RETURN_SPEED_MULT if (garrison == null or garrison.level < CampGarrison.Level.COMBAT) else 1.0
+				_duty_arrived = false
+			else:
+				_nav_agent.target_position = global_position
+				_duty_arrived = true
+				_duty_speed_mult = 1.0
+		"patrol":
+			_release_cover_for_duty()
+			_duty_speed_mult = PATROL_SPEED_MULT
+			if duty_route.size() < 2:
+				duty = "post"
+				return
+			if _duty_start_delay > 0.0 or _duty_pause > 0.0:
+				_nav_agent.target_position = global_position
+				return
+			var wp := duty_route[_duty_idx]
+			var d := Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
+			if d <= 1.5:
+				_duty_pause = randf_range(1.5, 3.0)
+				_duty_idx = (_duty_idx + 1) % duty_route.size()
+				_nav_agent.target_position = global_position
+				_duty_stuck = 0.0
+			else:
+				_nav_agent.target_position = wp
+				if _nav_agent.is_navigation_finished() and d > 2.5:
+					_duty_stuck += 0.45 # path ended short of the waypoint (blocked): skip it after a moment
+					if _duty_stuck > 2.5:
+						_duty_idx = (_duty_idx + 1) % duty_route.size()
+						_duty_stuck = 0.0
+				else:
+					_duty_stuck = 0.0
+		_:
+			_duty_speed_mult = 1.0
+			_evaluate_search_tactics()
+
+
+func _release_cover_for_duty() -> void:
+	if _current_cover != null:
+		if is_instance_valid(_current_cover):
+			_current_cover.release(self)
+		_current_cover = null
+	is_in_cover = false
+	if state == State.COMBAT_COVER:
+		state = State.SEEK_COVER
+
+
+func _evaluate_rout() -> void:
+	_release_cover_for_duty()
+	_duty_speed_mult = 1.0
+	if garrison != null:
+		_rally_pos = garrison.get_rally_point(global_position)
+	_nav_agent.target_position = _rally_pos
+
+
+## Per-frame duty timers and facing (cheap). Only called for garrison bots.
+func _tick_duty(delta: float) -> void:
+	_since_shot += delta
+	_flank_event_cd = maxf(0.0, _flank_event_cd - delta)
+	_duty_pause = maxf(0.0, _duty_pause - delta)
+	_duty_start_delay = maxf(0.0, _duty_start_delay - delta)
+	if _investigate_timer > 0.0:
+		_investigate_timer -= delta
+		if _has_intel:
+			_investigate_timer = 0.0
+		elif _investigate_look < 0.0:
+			if global_position.distance_to(_investigate_pos) <= 2.5 or _nav_agent.is_navigation_finished():
+				_investigate_look = INVESTIGATE_LOOK_TIME
+				_duty_scan_off = 0.0
+		else:
+			_investigate_look -= delta
+			rotation.y += delta * 1.1 # slow look-around sweep
+			if _investigate_look <= 0.0:
+				_investigate_timer = 0.0
+				_investigate_look = -1.0
+		return
+	if _has_intel or routing or surrendered:
+		return
+	if duty == "post" and _duty_arrived:
+		_duty_scan_timer -= delta
+		if _duty_scan_timer <= 0.0:
+			_duty_scan_timer = randf_range(4.0, 6.0)
+			var scanning := String(get_meta("group", "")) == "tower" or String(get_meta("group", "")) == "gate"
+			_duty_scan_off = deg_to_rad(randf_range(-40.0, 40.0)) if scanning else 0.0
+		rotation.y = lerp_angle(rotation.y, duty_yaw + _duty_scan_off, clampf(delta * 2.5, 0.0, 1.0))
+	elif duty == "patrol" and (_duty_pause > 0.0 or _duty_start_delay > 0.0) and duty_route.size() >= 2:
+		var look_wp := duty_route[_duty_idx]
+		var flat := look_wp - global_position
+		flat.y = 0.0
+		if flat.length_squared() > 0.01:
+			rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), clampf(delta * 2.5, 0.0, 1.0))
+
+
+# --- morale (4 Hz) ---
+func _tick_morale(delta: float) -> void:
+	if morale == null or state == State.DEAD or surrendered:
+		return
+	_morale_accum += delta
+	if _morale_accum < MORALE_TICK:
+		return
+	var dt := _morale_accum
+	_morale_accum = 0.0
+	var allies := 0
+	var near_officer := false
+	var my_pos := global_position
+	var ar2 := MORALE_ALLY_RADIUS * MORALE_ALLY_RADIUS
+	for node in _registry:
+		var o := node as SquadBot
+		if o == self or o.team != team or o.state == State.DEAD or o.surrendered:
+			continue
+		if my_pos.distance_squared_to(o.global_position) <= ar2:
+			allies += 1
+	if garrison != null:
+		for off in garrison.get_officers():
+			var ob := off as SquadBot
+			if is_instance_valid(ob) and ob != self and ob.is_combatant() and my_pos.distance_to(ob.global_position) <= MORALE_OFFICER_RADIUS:
+				near_officer = true
+				break
+	var visible_enemies := 1 if (_has_visual_los and _last_seen_timer < 1.0) else 0
+	morale.tick(dt, {"suppression": suppression, "near_officer": near_officer, "allies_near": allies, "enemies_visible": visible_enemies})
+	var near_d := INF
+	if morale.value < EnemyMorale.SURRENDER_BELOW:
+		near_d = _nearest_enemy_los_dist(EnemyMorale.SURRENDER_RANGE)
+	var st := morale.state(near_d)
+	if st == EnemyMorale.State.SURRENDER:
+		_surrender()
+	elif st == EnemyMorale.State.ROUT:
+		if not routing:
+			_begin_rout()
+	if routing and not morale.routing and _since_shot >= RALLY_QUIET_TIME:
+		var rp := _rally_pos
+		if Vector2(global_position.x - rp.x, global_position.z - rp.z).length() <= RALLY_ARRIVE_DIST:
+			_end_rout()
+
+
+func _nearest_enemy_los_dist(max_dist: float) -> float:
+	var best := INF
+	var eye := global_position + Vector3(0.0, 1.38, 0.0)
+	for node in _registry:
+		var o := node as SquadBot
+		if o.team == team or o.state == State.DEAD or o.surrendered:
+			continue
+		var d := global_position.distance_to(o.global_position)
+		if d <= max_dist and d < best and _point_has_los_to(eye, o.global_position + Vector3(0.0, 1.2, 0.0)):
+			best = d
+	return best
+
+
+func _begin_rout() -> void:
+	routing = true
+	_investigate_timer = 0.0
+	_burst_remaining = 0
+	_release_cover_for_duty()
+	if garrison != null:
+		_rally_pos = garrison.get_rally_point(global_position)
+		garrison.on_bot_routed(self)
+	_nav_agent.target_position = _rally_pos
+	_log_event("routed", {})
+	_update_overhead_ui()
+
+
+func _end_rout() -> void:
+	routing = false
+	_since_shot = 99.0
+	_has_intel = false
+	_target_enemy = null
+	set_duty("post", global_position, rotation.y)
+	if garrison != null:
+		garrison.on_bot_rallied(self)
+	_log_event("rallied", {})
+	_update_overhead_ui()
+
+
+func _surrender() -> void:
+	if surrendered or state == State.DEAD:
+		return
+	surrendered = true
+	routing = false
+	velocity = Vector3.ZERO
+	_has_intel = false
+	_target_enemy = null
+	_has_visual_los = false
+	_investigate_timer = 0.0
+	_burst_remaining = 0
+	_release_cover_for_duty()
+	if not disarmed:
+		disarmed = true
+		_drop_weapon_with_physics(Vector3.ZERO)
+		if _animator:
+			_animator.trigger_disarm()
+	if _aim_line:
+		_aim_line.visible = false
+	if _nav_agent:
+		_nav_agent.target_position = global_position
+	if garrison != null:
+		garrison.on_bot_surrendered(self)
+	_log_event("surrendered", {})
+	_update_overhead_ui()
 
 
 func set_anim_tuning(tuning) -> void:
@@ -1059,11 +1419,43 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 				_update_overhead_ui()
 				return
 
+	if garrison != null:
+		_garrison_on_hit(hit_dir, shooter)
 	if _animator and is_alive():
 		if trigger_disarm_now:
 			_animator.trigger_disarm()
 		_animator.trigger_hit_flinch(part_name, local_hit_dir, suppression)
 	_update_overhead_ui()
+
+
+## Non-lethal hit on a garrison bot: morale events + TOOK_HIT (counts after the radio delay if the bot is still alive).
+func _garrison_on_hit(hit_dir: Vector3, shooter: Node) -> void:
+	_since_shot = 0.0
+	if morale != null:
+		morale.on_event("wounded")
+		if _is_rear_hit(hit_dir):
+			morale.on_event("flanked")
+	var spos := (shooter as Node3D).global_position if shooter is Node3D and is_instance_valid(shooter) else global_position
+	garrison.report_stimulus(CampGarrison.Stim.TOOK_HIT, spos, self, shooter)
+
+
+## Two different SWAT seen in directions > 90 deg apart within 3 s = flanked (morale event).
+func _note_flank_sighting(enemy: SquadBot) -> void:
+	if morale == null:
+		return
+	var dir := enemy.global_position - global_position
+	dir.y = 0.0
+	if dir.length_squared() < 0.01:
+		return
+	dir = dir.normalized()
+	var id := enemy.get_instance_id()
+	if id != _flank_seen_id and _flank_event_cd <= 0.0 and _alive_time - _flank_seen_time <= FLANK_SEEN_WINDOW and _flank_seen_dir != Vector3.ZERO:
+		if rad_to_deg(dir.angle_to(_flank_seen_dir)) > FLANK_SEEN_ANGLE_DEG:
+			morale.on_event("flanked")
+			_flank_event_cd = FLANK_EVENT_COOLDOWN
+	_flank_seen_id = id
+	_flank_seen_dir = dir
+	_flank_seen_time = _alive_time
 
 
 ## True when the round travelled roughly the way the bot faces (hit from behind / the flank).
@@ -1145,6 +1537,8 @@ func _die(killer: Node) -> void:
 		_aim_line.visible = false
 	if _status_label and _status_label.get_parent():
 		_status_label.get_parent().visible = false
+	if garrison != null:
+		garrison.on_enemy_died(self)
 	if _battle_manager and _battle_manager.has_method("record_kill"):
 		_battle_manager.record_kill(killer, self)
 
@@ -1198,6 +1592,12 @@ func _physics_tick(delta: float) -> void:
 		_dormant_tick(delta)
 		return
 
+	if surrendered:
+		velocity = Vector3.ZERO
+		_update_posture(delta)
+		_tick_overhead_ui(delta)
+		return
+
 	_update_bandage(delta)
 	_update_medic_aid(delta)
 
@@ -1246,6 +1646,10 @@ func _physics_tick(delta: float) -> void:
 			mat.albedo_color = Color.WHITE if _hit_flash_timer > 0.0 else _team_color
 
 	_recoil_offset = lerpf(_recoil_offset, 0.0, clampf(delta * 18.0, 0.0, 1.0))
+
+	if garrison != null and not ready_hold_mode:
+		_tick_duty(delta)
+		_tick_morale(delta)
 
 	var t0 := 0
 	if ready_hold_mode:
@@ -1308,6 +1712,11 @@ func _physics_tick(delta: float) -> void:
 ## Dormant bots do almost nothing: slow idle pose update, occasional cheap proximity check for wake-up.
 func _dormant_tick(delta: float) -> void:
 	_recoil_offset = lerpf(_recoil_offset, 0.0, clampf(delta * 18.0, 0.0, 1.0))
+	if _wake_delay >= 0.0:
+		_wake_delay -= delta
+		if _wake_delay <= 0.0:
+			wake()
+			return
 	_dormant_scan_timer -= delta
 	if _dormant_scan_timer <= 0.0:
 		_dormant_scan_timer = randf_range(0.4, 0.6)
@@ -1339,6 +1748,14 @@ func _tick_overhead_ui(delta: float) -> void:
 		ui_node.visible = not far and state != State.DEAD
 	if not far:
 		_update_overhead_ui()
+
+
+## Per-physics-step probability tuned at 60 Hz, made tick-rate independent (identical at 60 Hz).
+static func _per_step_chance(p60: float, delta: float) -> float:
+	var steps60 := delta * 60.0
+	if absf(steps60 - 1.0) < 0.001:
+		return p60
+	return 1.0 - pow(1.0 - clampf(p60, 0.0, 1.0), steps60)
 
 
 func _camera() -> Camera3D:
@@ -1502,6 +1919,8 @@ func _engage_range() -> float:
 
 
 func _default_advance_reference() -> Vector3:
+	if garrison != null:
+		return garrison.last_stimulus_pos # Phase 2: search around the last known disturbance, not the 5v5 arena midfield
 	# Facing direction before first enemy contact (midfield / opposite side of arena)
 	var opp_x := -10.0 if global_position.x > 3.0 else (10.0 if global_position.x < -3.0 else 0.0)
 	return Vector3(opp_x, 0.0, clampf(global_position.z * 0.65, -10.0, 10.0))
@@ -1510,11 +1929,31 @@ func _default_advance_reference() -> Vector3:
 func _evaluate_tactics() -> void:
 	_update_perception()
 
+	if garrison != null:
+		if surrendered:
+			return
+		_update_post_flank()
+		if routing:
+			_evaluate_rout()
+			return
+		if _has_intel and _investigate_timer > 0.0:
+			_investigate_timer = 0.0
+
 	if state == State.RELOADING or bandaging or _assist_target != null or immobilized or stumble_timer > 0.0 or stun_timer > 0.0:
 		return
 
 	if not _has_intel:
-		_evaluate_search_tactics()
+		if garrison != null:
+			_evaluate_duty()
+		else:
+			_evaluate_search_tactics()
+		return
+
+	if _is_post_bound() and Vector2(global_position.x - duty_pos.x, global_position.z - duty_pos.z).length() > POST_LEASH:
+		# pulled off the post (investigation / earlier chase): fight from the post, not where we stand
+		_release_cover_for_duty()
+		_nav_agent.target_position = duty_pos
+		state = State.SEEK_COVER
 		return
 
 	var threat_pos := _last_known_enemy_pos
@@ -1591,7 +2030,7 @@ func _evaluate_tactics() -> void:
 			_no_los_timer = 0.0
 			_cover_stuck_timer = 0.0
 			_cover_progress_pos = global_position
-		elif need_los_cover or _current_cover == null:
+		elif (need_los_cover or _current_cover == null) and not _is_post_bound():
 			# Advance toward last known enemy position if no cover gives a firing lane
 			if _current_cover and is_instance_valid(_current_cover):
 				_current_cover.release(self)
@@ -1731,6 +2170,8 @@ func _process_movement(_delta: float) -> void:
 		var bleed_mult := 0.78 if bleeding else 1.0
 		var supp_mult := 0.85 if suppression > 0.65 else 1.0
 		spd = move_speed * leg_mult * abd_mult * bleed_mult * supp_mult
+	if garrison != null and not _has_intel:
+		spd *= _duty_speed_mult
 
 	# Immediate sidestep dodge when bullets fly close (even if already near cover)
 	if _dodge_timer > 0.0 and _dodge_dir.length_squared() > 0.01:
@@ -1796,7 +2237,7 @@ func _process_movement(_delta: float) -> void:
 		return
 
 	var desired := dir.normalized() * spd
-	if not _has_visual_los:
+	if not _has_visual_los or routing:
 		_face_towards(global_position + dir, _delta)
 	if _nav_agent.avoidance_enabled:
 		_nav_agent.set_velocity(desired)
@@ -1822,6 +2263,8 @@ func _process_combat(delta: float) -> void:
 	if disarmed or stumble_timer > 0.0 or stun_timer > 0.0:
 		return
 	if crawling and velocity.length() > 0.15:
+		return
+	if routing and not _rout_may_fire():
 		return
 
 	if state == State.RELOADING:
@@ -1857,7 +2300,7 @@ func _process_combat(delta: float) -> void:
 
 	var has_los := false
 	var vis_aim := Vector3.ZERO
-	if _target_enemy != null and is_instance_valid(_target_enemy) and _target_enemy.is_alive():
+	if _target_enemy != null and is_instance_valid(_target_enemy) and _target_enemy.is_combatant():
 		var vis := _get_visible_aim_point(_target_enemy)
 		has_los = bool(vis["has_los"])
 		vis_aim = vis["aim_pos"]
@@ -1871,7 +2314,7 @@ func _process_combat(delta: float) -> void:
 	var suppress_chance := float(_class_spec.get("suppress_fire_chance", 0.0))
 	var suppress_window := 3.0 if role == Role.SUPPORT else 2.0
 	var safe_to_suppress := (not is_in_cover) or suppression <= 0.45
-	var can_suppress := safe_to_suppress and (not has_los) and (not crawling) and _last_seen_timer < suppress_window and suppress_chance > 0.0 and randf() < suppress_chance
+	var can_suppress := safe_to_suppress and (not has_los) and (not crawling) and _last_seen_timer < suppress_window and suppress_chance > 0.0 and randf() < _per_step_chance(suppress_chance, delta)
 	var assist_suppress_pos := Vector3.ZERO
 	if safe_to_suppress and not has_los and not crawling and bool(_class_spec.get("can_assist_suppress", false)):
 		var coord := _get_coordinator()
@@ -1927,6 +2370,11 @@ func _process_combat(delta: float) -> void:
 		if _burst_remaining <= 0:
 			_burst_shots_fired = 0
 			_burst_pause = (randf_range(0.45, 0.85) + suppression * 0.40) * PAUSE_TEMPO
+
+
+## A routing bot only shoots back at an enemy in sight within 8 m.
+func _rout_may_fire() -> bool:
+	return _has_visual_los and _target_enemy != null and is_instance_valid(_target_enemy) and _target_enemy.is_combatant() and global_position.distance_to(_target_enemy.global_position) <= 8.0
 
 
 ## Phase 2a: delay between acquiring a NEW target and the first shot. Re-armed when the target changes to another
@@ -2084,7 +2532,7 @@ func is_crouching_pose() -> bool:
 	var close_enemy := _has_intel and global_position.distance_to(_last_known_enemy_pos) <= 5.5
 	var holding_fire_in_cover := is_in_cover and ((suppression > 0.72 or _pinned_duck_timer > 0.0 or bleeding) and not close_enemy)
 	var firing_from_low_cover := is_in_cover and _current_cover != null and is_instance_valid(_current_cover) and _current_cover.cover_type == CoverPoint.CoverType.LOW and _burst_pause <= 0.12 and not holding_fire_in_cover and not strafing_in_cover and state != State.RELOADING and not disarmed
-	return immobilized or bandaging or _treating_ally or abdomen_injured or (is_in_cover and not firing_from_low_cover and (strafing_in_cover or state == State.RELOADING or holding_fire_in_cover or suppression > 0.55 or _burst_pause > 0.12 or disarmed))
+	return immobilized or bandaging or _treating_ally or abdomen_injured or surrendered or (is_in_cover and not firing_from_low_cover and (strafing_in_cover or state == State.RELOADING or holding_fire_in_cover or suppression > 0.55 or _burst_pause > 0.12 or disarmed))
 
 
 func _update_posture(delta: float) -> void:
@@ -2183,7 +2631,7 @@ func _update_posture(delta: float) -> void:
 
 
 func _can_see_enemy(bot: SquadBot) -> bool:
-	if bot == null or not is_instance_valid(bot) or not bot.is_alive() or bot.team == team:
+	if bot == null or not is_instance_valid(bot) or not bot.is_alive() or bot.team == team or bot.surrendered:
 		return false
 	var to_bot := bot.global_position - global_position
 	to_bot.y = 0.0
@@ -2295,7 +2743,7 @@ func _update_perception_impl() -> void:
 		if not (node is SquadBot):
 			continue
 		var bot := node as SquadBot
-		if bot.team == team or bot.state == State.DEAD:
+		if bot.team == team or bot.state == State.DEAD or bot.surrendered:
 			continue
 		if cull:
 			# Cheap rejection before anything expensive: out of sight range (horizontal) and not a close footstep.
@@ -2325,6 +2773,9 @@ func _update_perception_impl() -> void:
 		_target_disarmed_known = vis_best.disarmed
 		_has_search_target = false
 		_no_los_timer = 0.0
+		if garrison != null:
+			garrison.report_contact(self, vis_best)
+			_note_flank_sighting(vis_best)
 		if _radio_cd <= 0.0:
 			_radio_cd = 1.2
 			_broadcast_squad_intel(vis_best, vis_best.global_position)
@@ -2350,7 +2801,7 @@ func _update_perception_impl() -> void:
 		_has_search_target = false
 
 	# Clear target if we saw them die or can see the spot where they fell
-	if _target_enemy != null and (not is_instance_valid(_target_enemy) or not _target_enemy.is_alive()):
+	if _target_enemy != null and (not is_instance_valid(_target_enemy) or not _target_enemy.is_combatant()):
 		var eye := global_position + Vector3(0.0, _firing_eye_height(), 0.0)
 		if _last_seen_timer < 1.5 or _point_has_los_to(eye, _last_known_enemy_pos + Vector3(0.0, 1.0, 0.0)):
 			_target_enemy = null
@@ -2385,8 +2836,32 @@ func _emit_gunshot_audio() -> void:
 				other.on_enemy_gunshot(self, global_position)
 
 
+## Garrison bots do not react to a gunshot on their own: the camp alert level decides (see CampGarrison).
+func _garrison_hear_gunshot(shooter: SquadBot, sound_pos: Vector3) -> void:
+	if surrendered:
+		return
+	var quiet := WeaponSpecs.is_suppressed(shooter.weapon_model)
+	garrison.report_stimulus(CampGarrison.Stim.GUNSHOT_SUPPRESSED if quiet else CampGarrison.Stim.GUNSHOT_LOUD, sound_pos, self, shooter)
+	if dormant:
+		schedule_wake(randf_range(3.0, 6.0) if quiet else randf_range(5.0, 10.0))
+		return
+	_alert_timer = maxf(_alert_timer, 7.0)
+	if _has_visual_los or routing:
+		return
+	# Awake bots go for the sound only once the camp is at ALERT or worse, and never leave a post for it.
+	if garrison.level >= CampGarrison.Level.ALERT and duty != "post" and (not _has_intel or _intel_age > 0.8 or shooter == _target_enemy):
+		_target_enemy = shooter
+		_last_known_enemy_pos = sound_pos + Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
+		_intel_age = 0.0
+		_has_intel = true
+		_has_search_target = false
+
+
 func on_enemy_gunshot(shooter: SquadBot, sound_pos: Vector3) -> void:
 	if not is_alive() or shooter == null or not is_instance_valid(shooter):
+		return
+	if garrison != null:
+		_garrison_hear_gunshot(shooter, sound_pos)
 		return
 	wake()
 	_alert_timer = maxf(_alert_timer, 7.0)
@@ -2404,6 +2879,9 @@ func on_incoming_fire(shooter: SquadBot) -> void:
 	if not is_alive() or shooter == null or not is_instance_valid(shooter):
 		return
 	wake()
+	if garrison != null:
+		_since_shot = 0.0
+		garrison.report_stimulus(CampGarrison.Stim.NEAR_MISS, shooter.global_position, self, shooter)
 	_alert_timer = maxf(_alert_timer, 8.0)
 	if _has_visual_los:
 		return
@@ -2415,6 +2893,8 @@ func on_incoming_fire(shooter: SquadBot) -> void:
 
 
 func _broadcast_squad_intel(enemy: SquadBot, pos: Vector3) -> void:
+	if garrison != null and garrison.level < CampGarrison.Level.COMBAT:
+		return # the radio call only goes out after the garrison confirmed contact (RADIO_DELAY)
 	var r2 := RADIO_RADIUS * RADIO_RADIUS
 	var wake_r2 := DORMANT_RADIO_WAKE_RADIUS * DORMANT_RADIO_WAKE_RADIUS
 	for node in get_all_bots(get_tree()):
@@ -2470,6 +2950,7 @@ func _pick_best_cover(threat_pos: Vector3, require_los: bool = false) -> CoverPo
 	var lateral_bonus := float(_class_spec.get("lateral_cover_bonus", 0.0))
 	var cohesion_bonus := float(_class_spec.get("ally_cohesion_bonus", 0.0))
 	var medic_bonus := float(_class_spec.get("medic_escort_bonus", 0.0))
+	var leash := _is_post_bound()
 
 	for raw_cp in candidates:
 		if not (raw_cp is CoverPoint):
@@ -2478,6 +2959,8 @@ func _pick_best_cover(threat_pos: Vector3, require_los: bool = false) -> CoverPo
 		if not is_instance_valid(cp) or not cp.is_available(self):
 			continue
 		if _avoid_cover != null and cp == _avoid_cover:
+			continue
+		if leash and cp.global_position.distance_to(duty_pos) > POST_LEASH:
 			continue
 		var dist_from_me := global_position.distance_to(cp.global_position)
 		if dist_from_me > cover_search_radius:
@@ -2696,7 +3179,19 @@ func _update_overhead_ui() -> void:
 		var gear_txt := ""
 		if loadout_mode == "raid" and team == 0:
 			gear_txt = "\nF%d S%d FB%d B%d%s" % [frags_left, smokes_left, flashbangs_left, breach_charges_left, " NVG" if has_nvg else ""]
-		var new_text := "%s [%s]%s\n%s%s" % [bot_name, class_tag, state_txt, ammo_txt, gear_txt]
+		var mark := ""
+		if garrison != null:
+			if surrendered:
+				mark = " SURR"
+			elif routing:
+				mark = " RUN"
+			elif dormant:
+				mark = " zZ"
+			elif _has_intel:
+				mark = " !"
+			elif _investigate_timer > 0.0:
+				mark = " ?"
+		var new_text := "%s%s [%s]%s\n%s%s" % [bot_name, mark, class_tag, state_txt, ammo_txt, gear_txt]
 		if _status_label.text != new_text:
 			_status_label.text = new_text
 
