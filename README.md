@@ -108,13 +108,22 @@ Thao trường đột kích trại địch (`scenes/camp_raid.tscn`, **không** 
 | `H` | Ẩn/hiện mái |
 | `P` | Preview: spawn đủ địch + SWAT, đứng yên (`ready_hold`) |
 | `Space` | Live test: bỏ `ready_hold`, AI hiện có đánh nhau |
+| `G` | Debug: tăng alert level của trại (CALM → SUSPICIOUS → ALERT → COMBAT → CALM) |
 | `Tab` | Về `demo_range.tscn` |
 | `W A S D` / `Q E` / cuộn chuột | Camera chiến thuật |
+
+**Garrison (Phase 2):** địch trong trại không còn lang thang. Tháp/cổng/HQ đứng post, tuần tra đi theo route, barrack ngủ (dormant). `scripts/ai/camp_garrison.gd` giữ **alert level** toàn trại (`CALM → SUSPICIOUS → ALERT → COMBAT`), nâng theo tiếng súng (súng giảm thanh chỉ nghe được trong `noise_radius`), thấy xác, bị bắn, tuần tra mất liên lạc; `scripts/ai/enemy_morale.gd` cho morale / rout / đầu hàng. Win khi ≥ 90% địch chết hoặc đầu hàng. HUD có dòng `Alert: ... | Morale avg | Rout | Surr | Neutralized`, nhãn trên đầu địch: `zZ` ngủ, `?` điều tra, `!` có intel, `RUN` rout, `SURR` đầu hàng. Luật + số đo: `docs/GARRISON.md`. Tắt bằng `RaidManager.use_garrison = false`.
 
 Chạy test (headless, thoát mã 0 nếu đạt; in thêm số đo hiệu năng l3 live 600 physics frame):
 
 ```powershell
 Godot --headless --path . --script res://tools/test_camp.gd
+```
+
+Test garrison (nên chạy windowed; mô phỏng dài chạy ở `Engine.time_scale = 2`):
+
+```powershell
+Godot --path . --script res://tools/test_garrison.gd
 ```
 
 ## Giáp & hồ sơ bất đối xứng (Phase 2a)

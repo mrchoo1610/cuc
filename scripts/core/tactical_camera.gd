@@ -17,6 +17,8 @@ var _dragging := false
 
 
 func _ready() -> void:
+	# Driven every rendered frame in _process, so physics interpolation must not lag it (and warns if left on).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_target_yaw = rotation.y
 	if _camera:
 		_target_zoom = _camera.position.z

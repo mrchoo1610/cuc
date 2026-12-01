@@ -162,12 +162,14 @@ func _run() -> void:
 	if sleeper != null:
 		var shooter: SquadBot = swats[0]
 		shooter.global_position = sleeper.global_position + Vector3(20.0, 0.0, 0.0)
+		# Phase 2: with a garrison a heard shot no longer wakes the sleeper at once, it starts a wake countdown (_wake_delay >= 0).
 		for key in ["ar_sd", "ar", "pistol_sd", "dmr_sd", "dmr"]:
 			sleeper.set_dormant(true)
+			sleeper._wake_delay = -1.0
 			shooter.weapon_model = key
 			shooter._apply_weapon_stats()
 			shooter._emit_gunshot_audio()
-			var woke := not sleeper.dormant
+			var woke := (not sleeper.dormant) or sleeper._wake_delay >= 0.0
 			var should := WeaponSpecs.noise_radius(key) >= 20.0
 			_ok(woke == should, "%s at 20 m: woke=%s expected %s" % [key, woke, should])
 		# just inside radius for the suppressed rifle still wakes
@@ -175,9 +177,11 @@ func _run() -> void:
 		sleeper.set_dormant(true)
 		shooter.weapon_model = "ar_sd"
 		shooter._apply_weapon_stats()
+		sleeper._wake_delay = -1.0
 		shooter._emit_gunshot_audio()
-		_ok(not sleeper.dormant, "ar_sd at 10 m should wake (radius 12)")
+		_ok((not sleeper.dormant) or sleeper._wake_delay >= 0.0, "ar_sd at 10 m should be heard (radius 12)")
 		sleeper.set_dormant(true)
+		sleeper._wake_delay = -1.0
 
 	# 4 ---------------------------------------------------------------------------------------------
 	print("  night vision ...")

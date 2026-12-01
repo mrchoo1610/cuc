@@ -4,13 +4,16 @@ extends SceneTree
 ##   Godot --headless --path . --fixed-fps 60 --script res://tools/lethality_report.gd -- --rounds=10 --profiles=1 [--cap=240] [--mode=raid|5v5] [--preset=2] [--seed0=1000] [--speed=4] [--out=file.json]
 ## --profiles=0  armour profiles OFF (pre-2a behaviour: class-based armour, HQ SUPPORT roles)
 ## --profiles=1  armour profiles ON  (SWAT vs conscript/guard/veteran/officer; in 5v5 mode: SWAT profiles vs "guard")
-## Game time = physics ticks / 60, independent of --speed (Engine.time_scale). Seeds are fixed (seed0 + round).
+## --garrison=0  Phase 2 garrison OFF (Phase 2a behaviour: every enemy in the 5v5 search AI, win only at 0 enemies alive)
+## --garrison=1  garrison ON (default): alert level, duties, QRF, morale; a round also ends at >= 90 % neutralised
+## Game time = physics ticks x --speed / 60 (Engine.time_scale scales the physics delta). Seeds are fixed (seed0 + round).
 
 const PART_KEYS := ["HEAD", "TORSO", "ABDOMEN", "ARM_R", "ARM_L", "LEG"]
 
 var _rounds := 10
 var _cap := 240.0
 var _profiles := true
+var _garrison := true
 var _mode := "raid"
 var _preset := 2
 var _seed0 := 1000
@@ -31,6 +34,8 @@ func _init() -> void:
 			_cap = float(arg.split("=")[1])
 		elif arg.begins_with("--profiles="):
 			_profiles = int(arg.split("=")[1]) != 0
+		elif arg.begins_with("--garrison="):
+			_garrison = int(arg.split("=")[1]) != 0
 		elif arg.begins_with("--mode="):
 			_mode = arg.split("=")[1]
 		elif arg.begins_with("--preset="):
@@ -96,26 +101,42 @@ func _run_raid_round(i: int) -> void:
 	_mgr.spawn_units(false)
 	var units := _rb_scene.get_node("Units")
 	var ticks := 0
-	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var dt := _speed / float(Engine.physics_ticks_per_second)
 	var cap_ticks := int(_cap / dt)
 	var pf0 := Engine.get_physics_frames()
 	while ticks < cap_ticks:
 		await physics_frame
 		ticks = Engine.get_physics_frames() - pf0
-		if ticks % 30 == 0 and (_mgr.get_alive(0) == 0 or _mgr.get_alive(1) == 0):
+		if ticks % 30 == 0 and (_mgr.get_alive(0) == 0 or _mgr.get_alive(1) == 0 or _mgr.camp_neutralized):
 			break
 	var a0 := _mgr.get_alive(0)
 	var a1 := _mgr.get_alive(1)
+	var total := _mgr.get_unit_count(1)
 	var outcome := "timeout"
-	if a1 == 0 and a0 > 0:
+	if (a1 == 0 or _mgr.camp_neutralized) and a0 > 0:
 		outcome = "swat_win"
 	elif a0 == 0 and a1 > 0:
 		outcome = "enemy_win"
 	elif a0 == 0 and a1 == 0:
 		outcome = "draw"
 	_collect(units)
-	_outcomes.append({"round": i, "outcome": outcome, "time": ticks * dt, "swat_alive": a0, "enemy_alive": a1, "enemy_total": _mgr.get_unit_count(1)})
-	print("  round %d seed %d: %s  t=%.0fs  SWAT %d/%d  enemy %d/%d" % [i + 1, _seed0 + i, outcome, ticks * dt, a0, _mgr.get_unit_count(0), a1, _mgr.get_unit_count(1)])
+	var rec := {"round": i, "outcome": outcome, "time": ticks * dt, "swat_alive": a0, "enemy_alive": a1, "enemy_total": total,
+		"neutralized": total - a1, "routs": -1, "surrenders": -1, "t_alert": -2.0, "t_combat": -2.0, "qrf": -1, "bodies": -1}
+	var gline := ""
+	if _mgr.garrison != null:
+		var gs := _mgr.garrison.get_stats()
+		var sm := _mgr.garrison.get_summary()
+		rec["neutralized"] = int(sm["neutralized"])
+		rec["routs"] = int(gs["routs"])
+		rec["surrenders"] = int(gs["surrenders"])
+		rec["t_alert"] = float(gs["t_alert"])
+		rec["t_combat"] = float(gs["t_combat"])
+		rec["qrf"] = int(gs["qrf_sent"])
+		rec["bodies"] = int(gs["bodies_found"])
+		rec["poll_ms_max"] = float(gs["poll_ms_max"])
+		gline = "  neutralized %d/%d  routs %d  surr %d  t_alert %.0fs  t_combat %.0fs  QRF %d  final %s" % [rec["neutralized"], total, rec["routs"], rec["surrenders"], rec["t_alert"], rec["t_combat"], rec["qrf"], _mgr.garrison.level_name()]
+	_outcomes.append(rec)
+	print("  round %d seed %d: %s  t=%.0fs  SWAT %d/%d  enemy %d/%d%s" % [i + 1, _seed0 + i, outcome, ticks * dt, a0, _mgr.get_unit_count(0), a1, total, gline])
 
 
 func _run_5v5_round(i: int) -> void:
@@ -160,6 +181,7 @@ func _run_5v5_round(i: int) -> void:
 
 func _run() -> void:
 	RaidManager.use_armor_profiles = _profiles
+	RaidManager.use_garrison = _garrison
 	Engine.time_scale = _speed
 	if _mode == "5v5":
 		_rb_scene = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -173,7 +195,7 @@ func _run() -> void:
 		await _wait_built()
 	_agg = {0: _new_agg(), 1: _new_agg()}
 	var t0 := Time.get_ticks_msec()
-	print("LETHALITY mode=%s profiles=%s rounds=%d cap=%.0fs preset=%d seed0=%d" % [_mode, "ON" if _profiles else "OFF", _rounds, _cap, _preset, _seed0])
+	print("LETHALITY mode=%s profiles=%s garrison=%s rounds=%d cap=%.0fs preset=%d seed0=%d" % [_mode, "ON" if _profiles else "OFF", ("ON" if _garrison else "OFF") if _mode == "raid" else "n/a", _rounds, _cap, _preset, _seed0])
 	for i in _rounds:
 		if _mode == "5v5":
 			await _run_5v5_round(i)
@@ -201,7 +223,44 @@ func _report(wall: float) -> void:
 	print("")
 	print("=== LETHALITY REPORT mode=%s profiles=%s rounds=%d (wall %.0fs) ===" % [_mode, "ON" if _profiles else "OFF", _outcomes.size(), wall])
 	print("OUTCOMES swat_win=%d enemy_win=%d draw=%d timeout=%d avg_time=%.1fs avg_enemy_killed=%.0f%%" % [counts["swat_win"], counts["enemy_win"], counts["draw"], counts["timeout"], dur / maxf(1.0, n), 100.0 * enemy_killed_frac / maxf(1.0, n)])
-	var result := {"mode": _mode, "profiles": _profiles, "rounds": _outcomes.size(), "outcomes": counts, "avg_time": dur / maxf(1.0, n), "avg_enemy_killed": enemy_killed_frac / maxf(1.0, n), "teams": {}, "per_round": _outcomes}
+	var garrison_result := {}
+	if _mode == "raid":
+		var neutral_pct := 0.0
+		var routs := 0
+		var surr := 0
+		var qrf := 0
+		var bodies := 0
+		var ta: Array[float] = []
+		var tc: Array[float] = []
+		var never_alert := 0
+		var never_combat := 0
+		for o in _outcomes:
+			neutral_pct += float(o["neutralized"]) / maxf(1.0, float(o["enemy_total"]))
+			if int(o["routs"]) >= 0:
+				routs += int(o["routs"])
+				surr += int(o["surrenders"])
+				qrf += int(o["qrf"])
+				bodies += int(o["bodies"])
+				if float(o["t_alert"]) >= 0.0:
+					ta.append(float(o["t_alert"]))
+				else:
+					never_alert += 1
+				if float(o["t_combat"]) >= 0.0:
+					tc.append(float(o["t_combat"]))
+				else:
+					never_combat += 1
+		var ta_avg := 0.0
+		for v in ta:
+			ta_avg += v
+		var tc_avg := 0.0
+		for v in tc:
+			tc_avg += v
+		garrison_result = {"neutralized_pct": neutral_pct / maxf(1.0, n), "routs": routs, "surrenders": surr, "qrf_total": qrf, "bodies": bodies,
+			"t_alert_avg": ta_avg / maxf(1.0, float(ta.size())), "t_alert_rounds": ta.size(), "t_combat_avg": tc_avg / maxf(1.0, float(tc.size())), "t_combat_rounds": tc.size()}
+		print("GARRISON %s neutralized_avg=%.0f%%  routs=%d surrenders=%d  t_alert avg %.1fs (%d/%d rounds)  t_combat avg %.1fs (%d/%d rounds)  QRF total %d (avg %.1f)  bodies found %d" % [
+			"ON" if _garrison else "OFF(neutralized = dead only)", 100.0 * neutral_pct / maxf(1.0, n), routs, surr,
+			ta_avg / maxf(1.0, float(ta.size())), ta.size(), _outcomes.size(), tc_avg / maxf(1.0, float(tc.size())), tc.size(), _outcomes.size(), qrf, float(qrf) / maxf(1.0, n), bodies])
+	var result := {"garrison": garrison_result, "mode": _mode, "profiles": _profiles, "rounds": _outcomes.size(), "outcomes": counts, "avg_time": dur / maxf(1.0, n), "avg_enemy_killed": enemy_killed_frac / maxf(1.0, n), "teams": {}, "per_round": _outcomes}
 	var htd := {}
 	for t in [0, 1]:
 		var a: Dictionary = _agg[t]

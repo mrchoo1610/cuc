@@ -40,3 +40,51 @@ BEFORE: alpha 2 / bravo 4, timeouts 1, avg_dur 68.1 s. AFTER: alpha 3 / bravo 3,
 - Heavy fights: physics ~14-16 ms/step, only ~5 ms is GDScript; the rest is engine (skeleton/AnimationTree ticks, 11 bone-attached hitbox Areas per bot, ~35 projectiles, mesh-based ImpactVFX with 6-14 MeshInstance3D each, ~3000 draw calls).
 - First shots cause ~100 ms hitches (first-time VFX/material creation).
 - Physics live <= 12 ms target is met on p50 only in light fights, not in the 30-40 s window.
+
+## Phase 2 perf pass (2026-12-01): raid physics at 30 Hz
+Measured windowed, vsync on, RTX 2060, l3, `tools/perf_raid.gd`. Run-to-run noise on this machine is about ±2 FPS and ±2 ms of physics time.
+
+**Diagnosis.** In preview, physics took about 8-10 ms per step. Only about 1.8 ms of that was script callbacks; I measured this by bracketing all `_physics_process` calls with priority stamp nodes. The rest is engine work driven by 58 skinned bots:
+- About 2.6 ms is the 649 bone-attached hitbox Areas.
+- About 1.2-1.5 ms is the navigation server.
+- The rest is skeleton and AnimationTree.
+
+The Phase 2a commit, measured in the same session, gave the same 50-59 FPS live. So the garrison is not the cause; its poll costs 0.09 ms per second.
+
+**Tried and dropped** (no gain beyond noise in alternating A/B runs):
+- Skeleton modifier updates only on animation-LOD ticks.
+- Hitbox "sleep", where Areas are removed from the space until a projectile comes near.
+- Jolt Physics: about 1 FPS, with Jolt errors about non-uniform bone scale on the hitbox Areas.
+
+**Change.** `RaidManager.raid_physics_hz := 30` sets `Engine.physics_ticks_per_second` while the raid scene is loaded and restores it on exit. Physics interpolation is already enabled in project.godot. To keep behaviour the same at 30 Hz:
+- The LOS cache is set to 0.25 s, converted to frames.
+- The animation LOD intervals keep the same pose rate.
+- `SquadBot._per_step_chance()` makes the per-step suppressive-fire roll independent of tick rate.
+
+`test_garrison` now converts frames to seconds with the actual tick rate.
+
+| vsync, l3 | 60 Hz (before) | 30 Hz (after) |
+|---|---|---|
+| preview FPS | 59.9-60.0 | 57.7-58.8 |
+| live, first 10 s FPS | 49-60 | 58.5-59.0 |
+| live, 30-40 s FPS | 50-57 | 58.4-58.8 |
+| physics per step (live) | 13-17 ms | 14-17 ms (half as many steps) |
+| worst frame | 27-98 ms | 44-49 ms |
+
+Trade-offs:
+- Near-camera (LOD0) bots animate at 30 Hz because their AnimationTree runs in the physics callback.
+- Hitbox positions update at 30 Hz.
+- Set `RaidManager.raid_physics_hz = 60` (or 0 to keep the project rate) to go back.
+
+**Rerun after the camera fix:** preview 59.9, live (first 10 s) 59.9, live (30-40 s) 58.4 FPS, worst frame 39-41 ms. `TacticalCamera` now sets `physics_interpolation_mode = OFF`: it is driven in `_process`, and Godot was warning that an interpolated Camera3D was moved outside physics.
+
+**Balance at 30 Hz.** l3, 12 rounds, seeds 1000-1011, `lethality_report --garrison=1`. 60 Hz figures in brackets come from docs/GARRISON.md.
+- Outcomes: 10 timeouts and 2 enemy wins [12 timeouts].
+- Enemies neutralized: 19% [21%].
+- SWAT alive at the end: 2.3 of 8 [2.8].
+- Deaths: SWAT 68 [62], enemy 113 [125].
+- Surrenders: 9 [10].
+- Hits-to-death ratio: 1.97 [1.70].
+- t_alert: 5.2 s [5.2 s].
+
+These are within the noise of a 12-round sample.

@@ -3,6 +3,7 @@ extends SceneTree
 ## Windowed:  Godot --path . --script res://tools/perf_raid.gd -- [--profile] [--opt=N] [--secs=10] [--novsync] [--tag=NAME]
 ## Headless:  Godot --headless --path . --fixed-fps 60 --script res://tools/perf_raid.gd -- ...
 ## Phases: empty camp -> preview (58 bots, ready_hold) -> live first N s -> live after 30 s (N s window).
+## --no-garrison turns the Phase 2 garrison off (RaidManager.use_garrison = false) for an A/B comparison.
 ## --profile enables SquadBot.PROFILE (per-function microsecond counters; adds its own overhead, so FPS numbers
 ## should be taken from a run without --profile). --opt=N sets SquadBot.opt_level (0 = original behaviour).
 
@@ -23,6 +24,8 @@ func _init() -> void:
 			_profile = true
 		elif arg == "--no-vision-mult":
 			RaidManager.apply_vision_mult = false
+		elif arg == "--no-garrison":
+			RaidManager.use_garrison = false
 		elif arg == "--novsync":
 			_novsync = true
 		elif arg.begins_with("--opt="):
@@ -68,6 +71,9 @@ func _run() -> void:
 	await _wait_secs(_wait)
 	await _measure("live_30s", _secs, 0.0)
 	print("PERF_ALIVE swat=%d enemy=%d" % [_mgr.get_alive(0), _mgr.get_alive(1)])
+	if _mgr.garrison != null:
+		var gs := _mgr.garrison.get_stats()
+		print("PERF_GARRISON level=%s polls=%d poll avg %.3f ms max %.3f ms" % [_mgr.garrison.level_name(), _mgr.garrison._poll_count, float(gs["poll_ms_avg"]), float(gs["poll_ms_max"])])
 	print("PERF_DONE")
 	quit(0)
 
