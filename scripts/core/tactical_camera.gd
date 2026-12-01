@@ -6,6 +6,7 @@ extends Node3D
 @export var zoom_min := 11.0
 @export var zoom_max := 44.0
 @export var zoom_step := 2.4
+@export var pan_limit := Vector2(26.0, 20.0) # |x|, |z| max of the camera pivot
 
 var _target_zoom := 25.0
 var _target_yaw := 0.0
@@ -53,8 +54,8 @@ func _process(delta: float) -> void:
 		pan_input = pan_input.normalized()
 		var yaw_basis := Basis(Vector3.UP, rotation.y)
 		var move_vec := (yaw_basis * Vector3(pan_input.x, 0.0, pan_input.y)) * pan_speed * real_delta
-		position.x = clampf(position.x + move_vec.x, -26.0, 26.0)
-		position.z = clampf(position.z + move_vec.z, -20.0, 20.0)
+		position.x = clampf(position.x + move_vec.x, -pan_limit.x, pan_limit.x)
+		position.z = clampf(position.z + move_vec.z, -pan_limit.y, pan_limit.y)
 
 	if Input.is_key_pressed(KEY_Q):
 		_target_yaw += rotate_speed * real_delta

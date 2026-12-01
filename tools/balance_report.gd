@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs N randomized 5v5 urban skirmishes headless and prints aggregated per-team,
 ## per-class, death-cause, and teamwork event metrics for tactical tuning.
-## Usage: Godot --headless --path . --fixed-fps 60 --script res://tools/balance_report.gd [-- --rounds=50]
+## Usage: Godot --headless --path . --fixed-fps 60 --script res://tools/balance_report.gd [-- --rounds=50] [--opt=0|8]
 
 var _target_rounds := 10
 var _mgr: BattleManager = null
@@ -29,6 +29,8 @@ func _init() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rounds="):
 			_target_rounds = maxi(1, int(arg.split("=")[1]))
+		elif arg.begins_with("--opt="):
+			SquadBot.opt_level = int(arg.split("=")[1]) # 0 = original AI behaviour, 8 = all Phase 1a optimisations
 	call_deferred("_start")
 
 

@@ -10,6 +10,13 @@ const SPECS := {
 		"badge_color": Color(0.32, 0.68, 1.0),
 		"weapon_swat": "ar",
 		"weapon_soldier": "ar",
+		"weapon_swat_raid": "ar_sd",
+		"sidearm_swat_raid": "pistol_sd",
+		"frags": 2,
+		"smokes": 0,
+		"breach_charges": 0,
+		"nvg": true,
+		"flashbangs_swat_raid": 1,
 		"move_speed": 4.6,
 		"preferred_range": 14.5,
 		"vision_range": 48.0,
@@ -40,6 +47,13 @@ const SPECS := {
 		"badge_color": Color(0.22, 0.85, 0.98),
 		"weapon_swat": "shotgun",
 		"weapon_soldier": "shotgun",
+		"weapon_swat_raid": "shotgun",
+		"sidearm_swat_raid": "pistol_sd",
+		"frags": 0,
+		"smokes": 0,
+		"breach_charges": 2,
+		"nvg": true,
+		"flashbangs_swat_raid": 2,
 		"move_speed": 5.6,
 		"preferred_range": 8.5,
 		"vision_range": 44.0,
@@ -70,6 +84,13 @@ const SPECS := {
 		"badge_color": Color(0.98, 0.72, 0.22),
 		"weapon_swat": "ar_lmg",
 		"weapon_soldier": "ar_lmg",
+		"weapon_swat_raid": "ar_lmg",
+		"sidearm_swat_raid": "pistol_sd",
+		"frags": 1,
+		"smokes": 2,
+		"breach_charges": 0,
+		"nvg": true,
+		"flashbangs_swat_raid": 0,
 		"move_speed": 4.2,
 		"preferred_range": 18.5,
 		"vision_range": 50.0,
@@ -100,6 +121,13 @@ const SPECS := {
 		"badge_color": Color(0.55, 0.92, 0.35),
 		"weapon_swat": "dmr",
 		"weapon_soldier": "dmr",
+		"weapon_swat_raid": "dmr_sd",
+		"sidearm_swat_raid": "pistol_sd",
+		"frags": 0,
+		"smokes": 0,
+		"breach_charges": 0,
+		"nvg": true,
+		"flashbangs_swat_raid": 0,
 		"move_speed": 4.3,
 		"preferred_range": 23.5,
 		"vision_range": 62.0,
@@ -130,6 +158,13 @@ const SPECS := {
 		"badge_color": Color(0.95, 0.97, 1.0),
 		"weapon_swat": "smg",
 		"weapon_soldier": "smg",
+		"weapon_swat_raid": "smg_sd",
+		"sidearm_swat_raid": "pistol_sd",
+		"frags": 0,
+		"smokes": 2,
+		"breach_charges": 0,
+		"nvg": true,
+		"flashbangs_swat_raid": 0,
 		"move_speed": 5.1,
 		"preferred_range": 13.0,
 		"vision_range": 46.0,
@@ -161,7 +196,19 @@ static func get_spec(role_name: String) -> Dictionary:
 	return SPECS.get(role_name, SPECS["RIFLEMAN"])
 
 
-static func default_weapon_for(role_name: String, unit_kind: String) -> String:
+## Optional keys (absent = 0 / false, so the original 5v5 modes are unaffected): weapon_swat_raid, sidearm_swat_raid,
+## frags, smokes, breach_charges, nvg, flashbangs_swat_raid. They are only read when SquadBot.loadout_mode == "raid".
+static func default_weapon_for(role_name: String, unit_kind: String, loadout_mode: String = "default") -> String:
 	var spec := get_spec(role_name)
+	if loadout_mode == "raid" and unit_kind == "swat" and spec.has("weapon_swat_raid"):
+		return String(spec["weapon_swat_raid"])
 	var key := "weapon_swat" if unit_kind == "swat" else "weapon_soldier"
 	return String(spec.get(key, "ar"))
+
+
+## Sidearm weapon key for a loadout ("pistol" unless the raid loadout overrides it).
+static func sidearm_for(role_name: String, unit_kind: String, loadout_mode: String = "default") -> String:
+	var spec := get_spec(role_name)
+	if loadout_mode == "raid" and unit_kind == "swat" and spec.has("sidearm_swat_raid"):
+		return String(spec["sidearm_swat_raid"])
+	return "pistol"

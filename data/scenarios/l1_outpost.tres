@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CampConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/camp_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+preset_name = "L1 Outpost"
+seed = 101
+camp_size = Vector2(36, 28)
+map_size = Vector2(120, 156)
+fence_type = "chainlink"
+gate_sides = PackedStringArray("S")
+tower_count = 1
+barrack_count = 1
+has_hq = false
+enemy_count = 10
+vegetation_density = 0.7
+insertion_sides = PackedStringArray("S")
+time_of_day = "day"

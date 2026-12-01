@@ -55,6 +55,15 @@ func init_bullet(
 
 
 func _physics_process(delta: float) -> void:
+	if SquadBot.PROFILE:
+		var t0 := Time.get_ticks_usec()
+		_tick(delta)
+		SquadBot._pf("projectile_total", t0)
+	else:
+		_tick(delta)
+
+
+func _tick(delta: float) -> void:
 	_age += delta
 	if _age >= MAX_LIFETIME:
 		queue_free()
@@ -64,7 +73,10 @@ func _physics_process(delta: float) -> void:
 	_velocity.y -= GRAVITY * delta
 	var next_pos := prev_pos + _velocity * delta
 
+	var t_nm := Time.get_ticks_usec() if SquadBot.PROFILE else 0
 	_check_near_miss_suppression(prev_pos, next_pos)
+	if SquadBot.PROFILE:
+		SquadBot._pf("projectile_nearmiss", t_nm)
 
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos)
@@ -144,14 +156,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _check_near_miss_suppression(a: Vector3, b: Vector3) -> void:
-	for node in get_tree().get_nodes_in_group("squad_bots"):
+	var mid := (a + b) * 0.5
+	var reach := a.distance_to(b) * 0.5 + SUPPRESSION_RADIUS * 1.35 + 1.2
+	var reach2 := reach * reach
+	for node in SquadBot.get_all_bots(get_tree()):
 		if not is_instance_valid(node) or node == _shooter:
+			continue
+		if SquadBot.opt_level >= 3 and (node as Node3D).global_position.distance_squared_to(mid) > reach2:
 			continue
 		if not node.has_method("is_alive") or not node.is_alive():
 			continue
 		if node.get("team") == _shooter_team:
 			continue
-		var uid := node.get_instance_id()
+		var uid: int = node.get_instance_id()
 		if _suppressed_ids.has(uid):
 			continue
 		var unit_pos: Vector3 = node.global_position + Vector3(0.0, 1.0, 0.0)

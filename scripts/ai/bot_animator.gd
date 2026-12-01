@@ -156,6 +156,8 @@ var _lod_dist := -1.0
 var _lod_frame_idx := 0
 var _lod_accum_dt := 0.0
 var _lod_force_tick := false
+var _lod_min_level := 0
+var _lod_external_pacing := false
 var _end_played := false
 var _was_sprinting := false
 var _was_crawling := false
@@ -193,6 +195,7 @@ func set_lod_distance(dist: float) -> void:
 			next_lod = 2
 		elif dist > _tuning.lod_mid_dist:
 			next_lod = 1
+	next_lod = maxi(next_lod, _lod_min_level)
 	if next_lod == _lod_level:
 		return
 	_lod_level = next_lod
@@ -210,6 +213,30 @@ func set_lod_distance(dist: float) -> void:
 
 func get_lod_level() -> int:
 	return _lod_level
+
+
+## Raises the LOD floor (e.g. dormant bots never need full-rate animation).
+func set_lod_min_level(level: int) -> void:
+	_lod_min_level = clampi(level, 0, 2)
+	if _lod_level < _lod_min_level:
+		set_lod_distance(_lod_dist if _lod_dist >= 0.0 else 0.0)
+
+
+## true: the caller (SquadBot) already skips update() on LOD-skipped frames, so update() must not skip again.
+func set_external_pacing(enabled: bool) -> void:
+	_lod_external_pacing = enabled
+
+
+func get_lod_interval() -> int:
+	if _lod_level == 1:
+		return maxi(1, int(_tuning.lod_mid_interval))
+	if _lod_level == 2:
+		return maxi(1, int(_tuning.lod_far_interval))
+	return 1
+
+
+func is_lod_forced() -> bool:
+	return _lod_force_tick
 
 
 static func required_animations() -> PackedStringArray:
@@ -1048,7 +1075,7 @@ func update(
 		interval = maxi(1, int(_tuning.lod_mid_interval))
 	elif _lod_level == 2:
 		interval = maxi(1, int(_tuning.lod_far_interval))
-	if not urgent and interval > 1 and (_lod_frame_idx % interval) != 0:
+	if not urgent and interval > 1 and not _lod_external_pacing and (_lod_frame_idx % interval) != 0:
 		return
 	_lod_force_tick = false
 	var dt := _lod_accum_dt

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CampConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/camp_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+preset_name = "L4 Fortress"
+seed = 404
+camp_size = Vector2(60, 44)
+map_size = Vector2(120, 172)
+fence_type = "wall"
+gate_sides = PackedStringArray("S")
+tower_count = 4
+barrack_count = 3
+has_hq = true
+enemy_count = 50
+vegetation_density = 0.35
+insertion_sides = PackedStringArray("S")
+time_of_day = "day"

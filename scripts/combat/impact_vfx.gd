@@ -15,10 +15,12 @@ var _lifetime := 0.35
 var _age := 0.0
 var _particles: Array[Dictionary] = []
 var _flash_mesh: MeshInstance3D = null
+var _fx_scale := 1.0 # muzzle flash size multiplier (suppressed weapons use 0.3)
 
 
-static func spawn(parent: Node, world_pos: Vector3, normal: Vector3, kind: Kind, accent: Color = Color(1.0, 0.72, 0.25)) -> ImpactVFX:
+static func spawn(parent: Node, world_pos: Vector3, normal: Vector3, kind: Kind, accent: Color = Color(1.0, 0.72, 0.25), fx_scale: float = 1.0) -> ImpactVFX:
 	var fx := ImpactVFX.new()
+	fx._fx_scale = fx_scale
 	parent.add_child(fx)
 	fx.global_position = world_pos
 	fx._setup(normal, kind, accent)
@@ -30,7 +32,7 @@ func _setup(normal: Vector3, kind: Kind, accent: Color) -> void:
 
 	if kind == Kind.MUZZLE_FLASH:
 		_lifetime = 0.07
-		_create_flash(0.24, Color(1.0, 0.85, 0.35))
+		_create_flash(0.24 * _fx_scale, Color(1.0, 0.85, 0.35))
 		return
 
 	var count := 6
