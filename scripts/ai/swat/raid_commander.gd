@@ -497,6 +497,7 @@ func _tick_abort(swat: Array[SquadBot]) -> void:
 func _tick_clear(enemy_bots: Array) -> void:
 	if _fireteams.is_empty():
 		return
+	_merge_lone_survivors()
 	var any_alive := false
 	for ft in _fireteams:
 		var alive := ft.alive_members()
@@ -540,6 +541,31 @@ func _tick_clear(enemy_bots: Array) -> void:
 	if all_done:
 		_enter(Phase.CONSOLIDATE, "all rooms cleared")
 
+
+
+## CLEAR: a team down to its last member locks itself in HOLD (FireteamLeader "last member") and never follows the
+## room routes, so it stays wherever it was (often outside the fence). Fold it into the strongest other team instead.
+func _merge_lone_survivors() -> void:
+	for lone in _fireteams:
+		if lone.alive_members().size() != 1:
+			continue
+		var main: FireteamLeader = null
+		for ft in _fireteams:
+			if ft == lone or ft.alive_members().is_empty():
+				continue
+			if main == null or (ft.is_clearing_room() and not main.is_clearing_room()) \
+					or (ft.is_clearing_room() == main.is_clearing_room() and ft.alive_members().size() > main.alive_members().size()):
+				main = ft
+		if main == null:
+			continue
+		var b: SquadBot = lone.alive_members()[0]
+		lone.cancel_room_clear()
+		_release_team_rooms(lone)
+		main.absorb(lone)
+		metrics["clear_merges"] = int(metrics.get("clear_merges", 0)) + 1
+		_log("Commander: %s last member %s joins %s" % [lone.name, b.name, main.name])
+		if not main.is_clearing_room() and _team_room.get(main) != null:
+			_route_team_to(main, main.alive_members(), _room_entry(_team_room[main]))
 
 
 ## Nearest uncleared room not claimed by another team; if every free room is taken, help the team clearing the nearest one.
