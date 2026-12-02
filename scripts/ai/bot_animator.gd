@@ -134,6 +134,8 @@ var _injured_aim_mix := 0.0
 var _crawl_aim_mix := 0.0
 var _aim_coord := Vector2.ZERO
 var _disarm_mix := 0.0
+var _surrender_mix := 0.0
+var _surrendered := false
 var _bandage_mix := 0.0
 var _action_full_body := false
 var _weapon: Node3D = null
@@ -200,7 +202,7 @@ func set_lod_distance(dist: float) -> void:
 		return
 	_lod_level = next_lod
 	if _upper_mod:
-		_upper_mod.active = (_lod_level < 2)
+		_upper_mod.active = (_lod_level < 2) or _surrendered # hands up must read at any distance
 	if _tree:
 		if _lod_level == 0:
 			if _lod_accum_dt > 0.0:
@@ -883,7 +885,15 @@ func _build_animation_tree() -> void:
 	upper_shoot.fadein_time = 0.03
 	upper_shoot.fadeout_time = 0.10
 	blend_tree.add_node("UpperShoot", upper_shoot)
-	blend_tree.connect_node("UpperShoot", 0, "DisarmMix")
+	# Phase 9: surrender = kneel (Crouch_Idle) under the procedural hands-up arm layer
+	var surrender_anim := AnimationNodeAnimation.new()
+	surrender_anim.animation = "Crouch_Idle"
+	blend_tree.add_node("SurrenderAnim", surrender_anim)
+	var surrender_mix := AnimationNodeBlend2.new()
+	blend_tree.add_node("SurrenderMix", surrender_mix)
+	blend_tree.connect_node("SurrenderMix", 0, "DisarmMix")
+	blend_tree.connect_node("SurrenderMix", 1, "SurrenderAnim")
+	blend_tree.connect_node("UpperShoot", 0, "SurrenderMix")
 	blend_tree.connect_node("UpperShoot", 1, "ShootWeaponMix")
 
 	var reload_stand := AnimationNodeAnimation.new()
@@ -999,6 +1009,20 @@ func trigger_disarm() -> void:
 	_fire_action("Disarm_Drop", 1.0, true)
 
 
+## Phase 9: hands-up surrender pose (procedural arm layer in UpperBodyModifier). Call after trigger_disarm(): the
+## arms start rising once the weapon drop (Disarm_Drop, 0.55 s) has played.
+const SURRENDER_RAISE_DELAY := 0.6
+
+
+func trigger_surrender(raise_delay: float = SURRENDER_RAISE_DELAY) -> void:
+	_surrendered = true
+	if _upper_mod:
+		_upper_mod.foregrip_target = null
+		_upper_mod.hands_up_target = 1.0
+		_upper_mod.hands_up_delay = raise_delay
+		_upper_mod.active = true
+
+
 func trigger_crawl_enter() -> void:
 	_fire_action("Crawl_Enter", 1.0, true)
 
@@ -1066,6 +1090,12 @@ func update(
 ) -> void:
 	if _tree == null or _base_playback == null:
 		return
+	if is_dead and _surrendered:
+		_surrendered = false
+		if _upper_mod:
+			_upper_mod.hands_up_target = 0.0
+			_upper_mod._hands_up = 0.0
+			_upper_mod.active = (_lod_level < 2)
 
 	_lod_accum_dt += delta
 	_lod_frame_idx += 1
@@ -1212,6 +1242,8 @@ func update(
 
 	_disarm_mix = lerpf(_disarm_mix, 1.0 if is_disarmed else 0.0, clampf(dt * float(_tuning.disarm_mix_rate), 0.0, 1.0))
 	_tree.set("parameters/DisarmMix/blend_amount", _disarm_mix)
+	_surrender_mix = lerpf(_surrender_mix, 1.0 if (_surrendered and not is_dead) else 0.0, clampf(dt * float(_tuning.disarm_mix_rate), 0.0, 1.0))
+	_tree.set("parameters/SurrenderMix/blend_amount", _surrender_mix)
 
 	# Cover entry/exit & Crawl_Exit (lower-body transitions while keeping aim)
 	var action_active := bool(_tree.get("parameters/ActionOneShot/active"))
@@ -1330,8 +1362,9 @@ func update(
 		_upper_mod.flank_head_yaw_deg = aim_yaw_deg
 		_upper_mod.ik_weight = _ik_weight * _upper_blend
 		var holding := not is_disarmed and not _slung
-		_upper_mod.grip_right_target = 1.0 if holding else 0.2
-		_upper_mod.grip_left_target = (0.55 if reload_active else 1.0) if holding else 0.2
+		var open_hand := 0.0 if _upper_mod.hands_up_target > 0.0 else 0.2
+		_upper_mod.grip_right_target = 1.0 if holding else open_hand
+		_upper_mod.grip_left_target = (0.55 if reload_active else 1.0) if holding else open_hand
 		_upper_mod.breathe_weight = 0.0 if (action_active or reload_active or band_active or (is_crawling and _is_moving)) else (1.0 - _sprint_aim_mix * 0.7)
 
 

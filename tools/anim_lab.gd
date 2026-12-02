@@ -2,6 +2,7 @@ extends SceneTree
 ## Animation lab (Phase 0): renders a clip pose (or full golden suite) from front / right / top
 ## and saves PNGs to user://anim_lab/ (or custom directory).
 ##   Single: Godot --path . --script tools/anim_lab.gd -- <Anim> <time_s> <prefix> [swat|soldier] [ar|smg] [sling]
+##   Add "handsup" to preview the surrender arm layer (UpperBodyModifier.hands_up).
 ##   Golden: Godot --path . --script tools/anim_lab.gd -- --golden [out_dir]
 ## Needs a window (not --headless). Output folder: Project > Open User Data Folder > anim_lab.
 
@@ -82,7 +83,10 @@ func _initialize() -> void:
 	root.add_child(ch)
 	an = BotAnimator.new()
 	an.bind(ch, unit)
-	an.attach_weapon(load("res://assets/models/weapons/%s_1.glb" % weapon).instantiate(), weapon)
+	var weapon_node: Node3D = load("res://assets/models/weapons/%s_1.glb" % weapon).instantiate()
+	an.attach_weapon(weapon_node, weapon)
+	if a.has("handsup"):
+		weapon_node.visible = false # a surrendered bot has dropped its weapon
 	var use_tree := a.has("--tree")
 	ch.get_node("MocapAnimTree").active = use_tree
 	if a.has("crawl") or (a.size() > 0 and a[0].begins_with("Crawl_")):
@@ -100,6 +104,9 @@ func _initialize() -> void:
 			an.update(0.05, Vector3.ZERO, 4.6, false, crouch, crawl, false, false, false, false, false, false, false, 0.0, pitch, 0.0, 0.0)
 			tree.advance(0.05)
 	ap = ch.get_node("MocapAnimPlayer")
+	if a.has("handsup"):
+		an.trigger_surrender(0.0)
+		an._upper_mod._hands_up = 1.0
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = 2.2

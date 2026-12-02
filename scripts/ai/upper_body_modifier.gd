@@ -10,6 +10,15 @@ var ik_weight := 1.0
 var suppress_level := 0.0
 var peek_target := Vector2.ZERO # x: lateral corner peek (-1..1), y: low-cover rise peek (0..1)
 var flank_lean := 0.0
+## Phase 9: surrender "hands up" (0..1 target; blended in at HANDS_UP_RATE, runs after every other layer).
+var hands_up_target := 0.0
+var hands_up_delay := 0.0 # s to wait before raising (weapon drop plays first)
+var _hands_up := 0.0
+const HANDS_UP_RATE := 3.5
+## Target directions in the torso frame (x = toward the arm's side, y = torso up, z = body forward).
+const HANDS_UP_UPPER := Vector3(0.85, 0.30, 0.18) # elbow out to the side, a little above the shoulder
+const HANDS_UP_LOWER := Vector3(0.10, 1.0, 0.12) # forearm vertical
+const HANDS_UP_HAND := Vector3(0.05, 1.0, -0.05) # palm open, fingers up
 var flank_head_yaw_deg := 0.0
 var hit_gain := 1.0
 var peek_gain := 1.0
@@ -305,6 +314,46 @@ func _process_modification_with_delta(delta: float) -> void:
 		_roll_bone_local_y(sk, _rh_l_idx, lroll * (1.0 - wrist_roll_forearm_share))
 	elif _left_arm_stretched and _ua_l_idx >= 0:
 		_set_left_arm_stretch(sk, 1.0)
+
+	# 5. Surrender: both arms up (overrides the animated arm pose)
+	if hands_up_delay > 0.0:
+		hands_up_delay = maxf(0.0, hands_up_delay - dt)
+	elif dt > 0.0:
+		_hands_up = move_toward(_hands_up, clampf(hands_up_target, 0.0, 1.0), dt * HANDS_UP_RATE)
+	if _hands_up > 0.001:
+		_apply_hands_up(sk, _hands_up)
+
+
+## Torso frame from the current pose: up = chest Y, side = right -> left shoulder, forward = side x up (checked with
+## the toes so the sign does not depend on the rig). Each arm bone is turned so its Y axis points along the target.
+func _apply_hands_up(sk: Skeleton3D, w: float) -> void:
+	if _chest_idx < 0 or _ua_l_idx < 0 or _ua_r_idx < 0:
+		return
+	var up := sk.get_bone_global_pose(_chest_idx).basis.y.normalized()
+	var side_l := sk.get_bone_global_pose(_ua_l_idx).origin - sk.get_bone_global_pose(_ua_r_idx).origin
+	side_l = (side_l - up * side_l.dot(up)).normalized()
+	var fwd := side_l.cross(up).normalized()
+	var toes := sk.find_bone("LeftToes")
+	var foot := sk.find_bone("LeftFoot")
+	if toes >= 0 and foot >= 0 and (sk.get_bone_global_pose(toes).origin - sk.get_bone_global_pose(foot).origin).dot(fwd) < 0.0:
+		fwd = -fwd
+	# forearms / hands follow true vertical so they stay upright even when the torso hunches
+	var world_up := (sk.global_basis.inverse() * Vector3.UP).normalized() if sk.is_inside_tree() else up
+	for side in [1.0, -1.0]:
+		var sx: Vector3 = side_l * float(side)
+		var chain := [_ua_l_idx, _la_l_idx, _lh_l_idx] if side > 0.0 else [_ua_r_idx, _la_r_idx, _rh_r_idx]
+		var dirs := [HANDS_UP_UPPER, HANDS_UP_LOWER, HANDS_UP_HAND]
+		for i in chain.size():
+			var bi: int = chain[i]
+			if bi < 0:
+				continue
+			var d: Vector3 = dirs[i]
+			var u := up if i == 0 else world_up
+			var target := (sx * d.x + u * d.y + fwd * d.z).normalized()
+			var cur := sk.get_bone_global_pose(bi).basis.y.normalized()
+			if cur.dot(target) > 0.9999:
+				continue
+			_rotate_bone_global(sk, bi, Quaternion(cur, target), w)
 
 
 func _apply_peek_lean(sk: Skeleton3D, peek: Vector2) -> void:

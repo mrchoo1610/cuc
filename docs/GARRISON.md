@@ -70,7 +70,7 @@ Counter `blind_fire_rounds`, log event `blind_fire`. No dedicated animation (kno
 - TOOK_HIT counts for every non-lethal hit (also plate-stopped); a leg hit that makes the bot crawl returns before the hook.
 - `EnemyCamp` patrol routes contain waypoints on isolated navmesh pockets (e.g. l3 seed 4242 route 0). `RaidManager` keeps only waypoints reachable from the camp centre, drops patrols with < 2 left to `post`, and starts a leader whose spawn is on a pocket at the first valid waypoint. A patrol that cannot reach its waypoint skips it after ~2.5 s.
 - Patrol followers are placed 2.5 m behind the leader along the route instead of keeping the half-route-away spawn slot.
-- Anim: no hands-up animation exists; surrender = `trigger_disarm()` + crouch pose. Known issue.
+- Anim (Phase 9): surrender = `trigger_disarm()` (weapon dropped, `Disarm_Drop`), then `trigger_surrender()`: after 0.6 s the bot kneels (`SurrenderMix` -> `Crouch_Idle`) and both arms are raised by a procedural layer in `UpperBodyModifier` (`hands_up`, elbows out, forearms vertical, open hands). The layer stays active at far LOD so the pose reads from the tactical camera; it is cleared on death. Preview: `tools/anim_lab.gd -- Crouch_Idle 0.5 surr soldier smg handsup`.
 - `tools/test_weapons.gd` (P1b): a heard shot now starts `_wake_delay` instead of waking at once, the test accepts either.
 - `tools/lethality_report.gd`: the game-time conversion now uses `Engine.time_scale` (physics delta is scaled by it); `--speed` > 1 is not recommended for results.
 

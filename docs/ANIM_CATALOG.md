@@ -100,6 +100,7 @@ Retarget từ Rig sang `SkeletonProfileHumanoid` qua `bonemap_animlib.tres` (54 
 | `Stun_Helmet` *(dẫn xuất)* | 1.200s | Không | Có (`ActionState`) | Khớp `stun_timer = 1.20s` |
 | `Disarm_Drop` *(dẫn xuất)* | 0.550s | Không | Có (`ActionState`) | Rơi súng (`disarmed`) |
 | `Disarm_Idle` *(dẫn xuất)* | 2.300s | Có | Có (`DisarmMix`) | Tư thế phòng thủ ôm tay khi mất súng |
+| `Crouch_Idle` + lớp `hands_up` *(thủ tục)* | — | Có | Có (`SurrenderMix`) | Đầu hàng: quỳ, thả súng trước, sau 0.6 s giơ hai tay (UpperBodyModifier) |
 | `Dodge_Left`, `Dodge_Right` | 1.300s | Không | Có (`ActionScale 2.0x`) | Phát `2.0x` khớp `_dodge_timer` (`0.65s`) |
 | `Dodge_Left_RM`, `Dodge_Right_RM` | 1.300s | Không | Không | Bản Root Motion |
 | `Roll`, `Roll_RM` | 1.467s | Không | Không | — |

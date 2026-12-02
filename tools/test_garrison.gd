@@ -752,6 +752,28 @@ func _test_surrender() -> void:
 	var p0 := target.global_position
 	await _seconds(1.0)
 	_ok(target.global_position.distance_to(p0) < 0.2, "surrender: surrendered bot moved")
+	# hands-up pose (Phase 9): kneel blend in, both hands above the head
+	var sk := target._animator._sk if target._animator != null else null
+	_ok(sk != null, "surrender: no skeleton")
+	if sk != null:
+		# modifier output is only visible while the skeleton updates (it is restored afterwards): sample in the signal
+		var ys := {}
+		var sample := func() -> void:
+			if ys.is_empty():
+				for bn in ["Head", "LeftHand", "RightHand"]:
+					ys[bn] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bn))).origin.y
+		sk.skeleton_updated.connect(sample)
+		for _i in 30:
+			if not ys.is_empty():
+				break
+			await process_frame
+		sk.skeleton_updated.disconnect(sample)
+		var head_y: float = ys.get("Head", 0.0)
+		var lh_y: float = ys.get("LeftHand", 0.0)
+		var rh_y: float = ys.get("RightHand", 0.0)
+		_ok(lh_y > head_y and rh_y > head_y, "surrender: hands not above head (L %.2f R %.2f head %.2f)" % [lh_y, rh_y, head_y])
+		_ok(target._animator._surrender_mix > 0.9, "surrender: kneel blend %.2f" % target._animator._surrender_mix)
+		print("    hands-up: L %.2f R %.2f head %.2f, kneel %.2f" % [lh_y, rh_y, head_y, target._animator._surrender_mix])
 	# rout path: morale 20 far from SWAT -> RUN
 	var runner: SquadBot = null
 	for e in _enemies():

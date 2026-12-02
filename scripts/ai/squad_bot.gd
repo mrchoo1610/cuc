@@ -946,6 +946,8 @@ func _surrender() -> void:
 		_drop_weapon_with_physics(Vector3.ZERO)
 		if _animator:
 			_animator.trigger_disarm()
+	if _animator:
+		_animator.trigger_surrender()
 	if _aim_line:
 		_aim_line.visible = false
 	if _nav_agent:
