@@ -61,6 +61,7 @@ class StackBreachDrill:
 	var _tool_chosen := false
 	var _fragged := false
 	var _frag_wait := 0.0
+	var _approach_logged := false # measurement only (approach_* metrics)
 
 
 	func setup(
@@ -136,6 +137,7 @@ class StackBreachDrill:
 		_tool_chosen = false
 		_fragged = false
 		_frag_wait = 0.0
+		_approach_logged = false
 		if door_b != null:
 			var db_pos := door_b.door_pos
 			db_pos.y = 0.0
@@ -176,6 +178,21 @@ class StackBreachDrill:
 		return pts
 
 
+	## Measurement only: APPROACH count, centroid-to-entry distance at drill start, and time spent in APPROACH.
+	func _measure_approach(delta: float, members: Array[SquadBot]) -> void:
+		if metrics.is_empty():
+			return
+		if not _approach_logged:
+			_approach_logged = true
+			var c := Vector3.ZERO
+			for m in members:
+				c += m.global_position
+			c /= float(members.size())
+			metrics["approach_count"] = int(metrics.get("approach_count", 0)) + 1
+			metrics["approach_dist_sum"] = float(metrics.get("approach_dist_sum", 0.0)) + Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length()
+		metrics["approach_time_sum"] = float(metrics.get("approach_time_sum", 0.0)) + delta
+
+
 	func _snap(p: Vector3) -> Vector3:
 		if _nav_map.is_valid():
 			return NavigationServer3D.map_get_closest_point(_nav_map, p)
@@ -193,6 +210,7 @@ class StackBreachDrill:
 		var dual := door_b != null and is_instance_valid(door_b) and members.size() >= 3
 		match phase:
 			Phase.APPROACH:
+				_measure_approach(delta, members)
 				if not _approach_smoked:
 					_approach_smoked = true
 					if _screen_cover(members) > 0:

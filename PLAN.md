@@ -1196,3 +1196,201 @@ Chạy được **có cửa sổ** (không `--headless`): `Godot --path . --scri
 ## P8.6 DoD
 Test PASS; ảnh chụp cho thấy bảng ở góc dưới phải, không che bảng thông tin trái-trên và log phải-trên; phím M hoạt động;
 không `SCRIPT ERROR` khi chạy `run_campaign.bat` / `run_scenario.gd`.
+
+---
+
+# PHASE 9 — SWAT TUNING (đo → chẩn đoán → sửa chiến thuật → tune tham số → kiểm chứng)
+
+> Trạng thái: **Draft (2026-12-02)**, chờ duyệt. Ngoài phạm vi: đổi độ khó địch (xem P9.8), RL (để sau Phase 9).
+
+## P9.0 Hiện trạng (đo 2026-12-02, sau Phase 7)
+Lệnh: `eval_doctrine.gd --doctrine=baseline --seeds=20 --start_seed=2000 --preset=2 --jobs=6` → `training/eval20_p7_baseline.json`.
+Thời gian thực: **183 s cho 20 trận với 6 job** (≈ 9 s/trận khi chạy song song; máy 16 luồng).
+
+| Chỉ số | Giá trị |
+|---|---|
+| Win | 1/20 (5%) |
+| SWAT KIA / WIA | 6.65 / 1.25 trên 8 (phân bố KIA: 8→6 trận, 7→8, 6→3, ≤4→3) |
+| Enemy killed / surrendered | 22.6 / 1.0 trên 50 |
+| Chạm cap 240 s | 13/20 |
+| Phòng: bắt đầu / clear | 3.1 / 1.35 mỗi trận (preset 2 có 11 phòng) |
+| Thời gian TB theo phase (s) | RECON 5.1, INFILTRATE 1.4, **BREACH 110.5**, CLEAR 48.1, ABORT 57.4 |
+| Gate | thành công 0.7, thất bại 0.3; aborts 0.85/trận |
+| peel_backs / regroups | **0 / 0** → hai cơ chế này không bao giờ kích hoạt |
+
+KIA theo ngữ cảnh (tổng 133 KIA / 20 trận):
+| Ngữ cảnh | KIA | % |
+|---|---|---|
+| `CLEAR/CLEARING:APPROACH_in` (từ vị trí hiện tại tới cửa phòng, trong trại) | 63 | **47%** |
+| `BREACH/BOUNDING_out` (bounding ngoài hàng rào) | 20 | 15% |
+| `CLEAR/CLEARING:STACK_in` | 10 | 8% |
+| `ABORT/BOUNDING_in` | 10 | 8% |
+| Kẻ bắn `camp_ground` (lt15 + lt30 + ge30) | 76 | 57% |
+| Kẻ bắn `camp_elev_ge30` (tháp/mái) | 16 | 12% |
+
+Vấn đề với ES và doctrine:
+1. `best_doctrine` (sau training) **kém hơn** baseline trên 100 seed: fitness −141.2 so với −129.5, KIA 4.43 so với 3.85 (`best_eval_100.json` vs `baseline_eval_100.json`).
+   [Inference] Nguyên nhân có thể là (a) chọn best theo 1 mẫu nhiễu (k=4 seed), (b) train ở preset 0 / cap 180 nhưng eval ở preset 2 / cap 240.
+2. **5/17 gene không được code nào đọc**: `suppress_bias`, `frag_min_targets_x2`, `stealth_patience`, `prio_officer`, `prio_threat_ally`.
+3. Hằng số chiến thuật quan trọng vẫn hardcode (`ROOM_START_DIST=45`, `DRILL_TRIGGER_DIST`, `SCREEN_*`, `RESMOKE_CD`, `BOUND_TIMEOUT`, `COHESION_*`…).
+4. `_pick_room_for()` chọn phòng **gần nhất theo khoảng cách**, không xét mức phơi lộ. Drill bắt đầu APPROACH khi tâm đội cách cửa ≤ 45 m → đội băng qua sân trống dài, khớp với 47% KIA ở APPROACH.
+5. Win ≈ 0 nên fitness hiện tại chủ yếu phản ánh KIA và thời gian; thiếu tín hiệu tiến độ (số phòng clear).
+
+## P9.1 Mục tiêu & DoD (theo mốc; ngưỡng là mục tiêu thiết kế, hiệu chỉnh sau M1)
+| Mốc | Dev set (60 seed 2000–2059, preset 2) | Bước |
+|---|---|---|
+| M1 — sửa chiến thuật | KIA `APPROACH_in` giảm ≥ 40% so với P9.0; rooms_cleared ≥ 3.0; win không giảm | B |
+| M2 — tune tham số | Win ≥ 20%, KIA TB ≤ 5.0 | C + D |
+| M3 — kiểm chứng | Trên **held-out 100 seed (3000–3099)**: doctrine mới tốt hơn baseline có ý nghĩa thống kê (P9.2) | E |
+
+Mục tiêu dài hạn §1 (win ≥ 80%, KIA ≤ 1.5) giữ làm hướng, không phải DoD của Phase 9.
+
+## P9.2 Quy trình & quy tắc chấp nhận thay đổi
+Mỗi thay đổi (code hoặc doctrine): **giả thuyết → sửa → eval dev set (paired, cùng seed) → so sánh → giữ/bỏ**.
+- Bộ seed cố định, không chồng chéo: **train 5000–5999**, **dev 2000–2059**, **held-out 3000–3099** (chỉ dùng ở M3).
+- **Cập nhật sau A/A test (2026-12-02)**: sim không cho kết quả giống nhau khi chạy lại cùng seed; với 30 seed nửa CI ≈ ±38 fitness, ±1.1 KIA.
+  → Quyết định giữ/bỏ dùng **60 seed (2000–2059)**; 30 seed đầu chỉ để thử nhanh. Chỉ fitness/KIA/win dùng để quyết định, metric chẩn đoán chỉ để giải thích.
+- So sánh bằng `tools/analysis/compare_evals.py` (Python stdlib): ghép cặp theo seed, Δ trung bình và **95% CI bootstrap (10 000 lần, RNG seed cố định)** cho fitness, KIA, win, rooms_cleared, và Δ từng `kia_ctx`.
+- **Giữ** khi cận dưới CI của Δfitness > 0, **hoặc** cận trên CI của ΔKIA < 0 mà win không giảm. Ngược lại: bỏ, hoặc ghi "không kết luận" và chạy lại với 60 seed.
+- Mỗi quyết định ghi 1 dòng vào `docs/tuning-log.md` (ngày, thay đổi, file eval, Δ ± CI, quyết định).
+
+## P9.3 Bước A — Hạ tầng đo (không đổi hành vi)
+1. `tools/analysis/compare_evals.py`
+   - CLI: `python tools/analysis/compare_evals.py <base.json> <new.json> [--metrics fitness,swat_kia,win,rooms_cleared] [--boot 10000] [--json out.json]`
+   - Hàm thuần: `paired(base, new)`, `bootstrap_ci(diffs, n, rng) -> (mean, lo, hi)`, `ctx_delta(base, new) -> dict`. Luôn exit 0.
+2. `tools/analysis/summarize_eval.py <eval.json>`: in bảng như P9.0.
+3. Metrics mới trong `RaidCommander.metrics` (mỗi trận):
+   - `approach_dist_sum`, `approach_count` → khoảng cách TB từ tâm đội tới cửa lúc bắt đầu drill.
+   - `approach_time_sum` → thời gian TB trong APPROACH.
+   - `exposed_time` → tổng giây-người SWAT sống, ở trong trại, không có cover trong 2 m.
+   - `elev_kills` → địch trên tháp/mái bị SWAT hạ.
+   - `room_fail` → room drill kết thúc mà phòng chưa clear.
+4. `eval_doctrine.gd`: thêm `--set=name:value,...` để ghi đè gene khi eval (cho sweep), không cần tạo file `.tres`.
+5. File eval mới lưu ở `training/evals/<yyyymmdd>_<tag>.json`; file cũ trong `training/` giữ nguyên.
+
+## P9.4 Bước B — Sửa chiến thuật theo thứ tự tác động (giả thuyết, cần đo)
+Mỗi mục là 1 thay đổi riêng, eval riêng theo P9.2.
+
+**B1. Rút ngắn quãng APPROACH qua sân (47% KIA).**
+- Thêm **điểm tập kết (staging)** cho mỗi phòng: cover point gần cửa nhất (≤ `staging_max_dist`, có cover theo hướng mối đe dọa đã biết). Đội bounding overwatch tới staging, **sau đó** mới bắt đầu `StackBreachDrill`.
+- `ROOM_START_DIST` 45 → gene `room_start_dist`, mặc định 15.
+- Hàm thuần mới trong `drills.gd`: `static func pick_staging(entry: Vector3, covers: Array, threats: Array[Vector3], max_d: float) -> Vector3`.
+- Giới hạn thời gian ở staging `STAGING_MAX_WAIT := 10.0` s rồi vào drill dù chưa đủ người.
+
+**B2. Chọn phòng theo mức phơi lộ thay vì gần nhất.**
+- `_pick_room_for()`: `score = d_entry + w_exposure · exposure(room)`; `exposure` = số mối đe dọa đã biết (intel, không dùng vị trí thật) có LOS tới đường đội → staging, +1 cho mỗi vị trí trên cao còn địch (theo intel) trong 40 m.
+- Hàm thuần `static func room_score(d_entry: float, exposure: float, w: float) -> float`.
+
+**B3. Hạ địch trên cao trước khi vào sân (12% KIA).**
+- Trong BREACH, trước khi assault qua cổng: DMR/SUPPORT ở overwatch nhận `hold_sector` nhắm tháp/mái có intel, tối đa `elev_suppress_time` giây, hoặc tới khi không còn mục tiêu trên cao có intel.
+- Kiểm chứng: `elev_kills` tăng, `killer_camp_elev_*` giảm.
+
+**B4. BREACH lâu (110 s) và `BREACH/BOUNDING_out` (15% KIA).**
+- `t_gate` TB 97 s → phần lớn BREACH là di chuyển tới cổng. Sweep `bound_length`, `aggression`, `bound_timeout` ở Bước C trước; chỉ sửa code nếu sweep không cải thiện.
+
+**B5. peel_back / regroup không bao giờ kích hoạt.**
+- Kiểm tra `_should_peel()` và `REGROUP_MIN_ALIVE` trên log 5 trận. Sửa để kích hoạt đúng, hoặc **xóa** (kèm gene `peel_threshold`) nếu sửa không cải thiện theo P9.2.
+
+**B6. ABORT (57 s TB, 8% KIA).**
+- Đánh giá `abort_casualty_ratio` qua sweep (Bước C). Không sửa code trừ khi sweep cho thấy abort gây hại rõ.
+
+## P9.5 Bước C — Doctrine v2 và phân tích độ nhạy
+1. **Doctrine v2** (`swat_doctrine.gd`):
+   - Xóa 5 gene chết (P9.0 mục 2).
+   - Thêm gene (mặc định = giá trị hardcode hiện tại, trừ khi B1–B3 nói khác):
+
+     | Gene | Khoảng | Nguồn |
+     |---|---|---|
+     | `room_start_dist` | 8–45 | B1 (`ROOM_START_DIST`) |
+     | `staging_max_dist` | 6–20 | B1 |
+     | `w_exposure` | 0–30 | B2 |
+     | `elev_suppress_time` | 0–20 | B3 |
+     | `drill_trigger_dist` | 8–30 | `DRILL_TRIGGER_DIST` |
+     | `screen_min_dist` | 4–16 | `StackBreachDrill.SCREEN_MIN_DIST` |
+     | `resmoke_cd` | 1.5–8 | `StackBreachDrill.RESMOKE_CD` |
+     | `bound_timeout` | 3–12 | `FireteamLeader.BOUND_TIMEOUT` |
+     | `cohesion_factor` | 1.5–4 | `FireteamLeader.COHESION_FACTOR` |
+
+   - Tổng ≈ 21 gene. Code đọc từ doctrine khi có, fallback về hằng số cũ khi `doctrine == null`.
+   - `baseline_doctrine.tres` cập nhật để tái hiện **đúng** hành vi trước khi đổi cấu trúc (eval trước/sau không khác biệt có ý nghĩa theo P9.2).
+2. **Sweep độ nhạy (one-at-a-time)**: `tools/sweep_doctrine.gd -- --gene=<name> --values=5 --seeds=30 --start_seed=2000 --jobs=6`
+   - Mỗi gene: 5 giá trị đều trên khoảng, 30 seed dev → `training/evals/sweep_<gene>.json`.
+   - [Inference] Ước tính theo tốc độ đo ở P9.0: 1 gene = 150 trận ≈ 23 phút; 21 gene ≈ 8 giờ. Ưu tiên ~10 gene trước.
+   - Gene có chênh lệch fitness (tốt nhất − tệ nhất) nhỏ hơn độ rộng CI → **đóng băng** ở mặc định, không đưa vào ES.
+
+## P9.6 Bước D — ES v2 (`tools/train_swat.gd`, `scripts/ai/swat/es_optimizer.gd`)
+1. **Khớp điều kiện train và eval**: mặc định `--preset=2 --cap=240`; không dùng curriculum auto ở Phase 9 (giữ code).
+2. **Common random numbers**: mỗi thế hệ cùng k = 8 seed cho mọi ứng viên; seed từ dải train 5000–5999, đổi theo thế hệ.
+3. **Chống winner's curse**: cuối mỗi thế hệ eval lại **top-3** trên 16 seed train mới; chỉ cập nhật `best_doctrine.tres` khi điểm eval lại tốt hơn best hiện tại.
+4. **Hall of fame**: top-5 qua mọi thế hệ trong `training/runs/<run>/hof/`; cuối run eval cả 5 trên dev set, chọn theo P9.2.
+5. Chỉ tối ưu gene không bị đóng băng (ước tính 8–12 chiều). λ = 12, μ = 4, σ₀ = 0.12.
+6. **Fitness v2** (trọng số khởi đầu, chỉnh sau M1):
+   ```
+   fitness = 100·win − 20·swat_kia − 6·swat_wia
+           + 6·rooms_cleared + 10·gate_success
+           + 0.5·(enemy_killed + 1.5·enemy_surrendered)
+           − 0.05·duration + 10·(detected_at / time_limit)
+   ```
+   Thêm `"fitness_version": 2` vào JSON output để không so lẫn với file cũ.
+7. [Inference] Ngân sách: 96 trận/thế hệ + 48 trận eval lại ≈ 144 trận ≈ 22 phút ở 6 job; 20 thế hệ ≈ 7–8 giờ. Đo lại sau thế hệ 1, ghi vào tuning log.
+
+## P9.7 Bước E — Kiểm chứng
+1. Eval `baseline_doctrine.tres` và `best_doctrine.tres` trên held-out 3000–3099, preset 2, cap 240.
+2. `compare_evals.py` → `docs/tuning-log.md` và mục kết quả trong `README.md`.
+3. Xem 3 trận có cửa sổ (seed thắng, seed thua nặng nhất, seed trung vị) bằng `run_campaign.bat`; ghi nhận xét hành vi vào log.
+
+## P9.8 Track độ khó (người dùng quyết định, không tự làm)
+Nếu sau M2 win dev set vẫn < 10%: báo cáo số liệu và đề xuất phương án cân bằng địch (độ chính xác, phản xạ, số lính trên tháp ở preset 2). Không đổi `enemy_profiles` hay `CampConfig` khi chưa được duyệt.
+
+## P9.9 File
+| File | Thay đổi |
+|---|---|
+| `tools/analysis/compare_evals.py`, `tools/analysis/summarize_eval.py` | mới |
+| `tools/analysis/test_compare_evals.py` | mới (unittest) |
+| `tools/sweep_doctrine.gd` | mới |
+| `tools/eval_doctrine.gd` | `--set=`, ghi `training/evals/`, `fitness_version` |
+| `tools/train_swat.gd`, `scripts/ai/swat/es_optimizer.gd` | ES v2 |
+| `scripts/ai/swat/swat_doctrine.gd` | doctrine v2, fitness v2 |
+| `scripts/ai/swat/raid_commander.gd` | metrics mới, staging, room score, elev suppress, B5 |
+| `scripts/ai/swat/drills.gd` | `pick_staging()`, đọc gene từ doctrine |
+| `scripts/ai/swat/fireteam_leader.gd` | đọc `bound_timeout`, `cohesion_factor` từ doctrine |
+| `training/baseline_doctrine.tres` | cấu trúc v2 |
+| `docs/tuning-log.md` | mới |
+| `tools/test_tuning.gd` | mới |
+| `run_tests.bat`, `.github/workflows/tests.yml` | thêm `test_tuning` (và chạy unittest Python trên CI) |
+
+## P9.10 Tests
+`tools/test_tuning.gd` (`extends SceneTree`, headless, in `RESULT: N checks, M failed` và `TEST_TUNING: PASS/FAIL`, `quit(0/1)`):
+1. Doctrine v2: round-trip `to_vector`/`from_vector` < 1e-5; khoảng hợp lệ; `dim()` = số gene.
+2. Không có gene chết: bảng `CONSUMERS` (gene → file) khai báo trong test; kiểm tra file chứa `doctrine.<gene>` bằng `FileAccess`.
+3. `pick_staging()`: chọn cover gần cửa có che theo hướng mối đe dọa; trả `entry` khi không có cover phù hợp.
+4. `room_score()`: cùng khoảng cách → phòng phơi lộ hơn điểm cao hơn; `w = 0` → chỉ còn khoảng cách.
+5. `compute_fitness` v2: thắng 0 KIA, thua 8 KIA, thiếu key → mặc định 0.
+6. ES v2: eval lại top-3 không thay best khi điểm eval lại kém hơn (fitness giả, không chạy trận).
+
+`tools/analysis/test_compare_evals.py` (unittest, stdlib): `paired`, `bootstrap_ci` (CI chứa giá trị thật trên dữ liệu giả lập, seed cố định), `ctx_delta`.
+Toàn bộ `run_tests.bat` phải PASS.
+
+## P9.11 Lệnh
+```powershell
+& $env:GODOT --headless --path . --script res://tools/eval_doctrine.gd -- --doctrine=res://training/baseline_doctrine.tres --seeds=30 --start_seed=2000 --preset=2 --jobs=6 --out=res://training/evals/20261202_dev_baseline.json
+python tools/analysis/compare_evals.py training/evals/20261202_dev_baseline.json training/evals/<new>.json
+& $env:GODOT --headless --path . --script res://tools/sweep_doctrine.gd -- --gene=room_start_dist --values=5 --seeds=30 --start_seed=2000 --jobs=6
+& $env:GODOT --headless --path . --script res://tools/train_swat.gd -- --generations=20 --jobs=6 --k=8 --preset=2 --cap=240
+```
+
+## P9.12 Thứ tự triển khai & phân công
+1. Bước A (Sonnet) → Opus review → eval dev baseline 30 seed (mốc so sánh chính thức).
+2. B1 → eval → giữ/bỏ; rồi B2, B3, B5 (Sonnet làm từng mục; Opus eval và quyết định).
+3. Doctrine v2 + sweep (chạy qua đêm).
+4. ES v2 + train (chạy qua đêm).
+5. Bước E, cập nhật README.
+
+## P9.13 Rủi ro
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Nhiễu lớn (win 0/1, KIA lệch) dẫn tới quyết định sai | Paired seed + bootstrap CI; chạy lại 60 seed khi không kết luận |
+| Staging (B1) làm đội đứng lâu, bị bao vây | `STAGING_MAX_WAIT`; đo `exposed_time` và thời gian CLEAR |
+| Overfit dev set do eval nhiều lần | Held-out chỉ dùng ở M3; ghi số lần dùng dev set trong tuning log |
+| Đổi cấu trúc doctrine làm đổi hành vi baseline | Eval baseline trước/sau, yêu cầu không khác biệt có ý nghĩa |
+| Training chiếm máy nhiều giờ | Chạy qua đêm; `--jobs` chừa lại ít nhất 4 luồng |

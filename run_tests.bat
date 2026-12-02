@@ -15,7 +15,7 @@ if not exist "%GODOT%" (
   exit /b 1
 )
 
-set "HEADLESS=validate_anims test_phase5_6 test_room_entry test_camp test_phase4 test_anim_suite"
+set "HEADLESS=validate_anims test_phase5_6 test_room_entry test_tuning test_camp test_phase4 test_anim_suite"
 set "WINDOWED=test_armor test_weapons test_garrison test_fireteam test_tactical_board"
 set "FIXED_FPS=test_anim_suite"
 
@@ -48,6 +48,24 @@ for %%T in (%LIST%) do (
     set "FAILED=!FAILED! %%T"
   ) else (
     echo [PASS] %%T
+  )
+)
+
+REM Python analysis tests (tools/analysis); skipped with a warning when python is not installed.
+if "%~1"=="" (
+  where python >nul 2>&1
+  if errorlevel 1 (
+    echo [WARN] python not found - skipping tools/analysis unit tests
+  ) else (
+    echo === python unittest tools/analysis ===
+    python -m unittest discover -s tools/analysis -p "test_*.py" > tmp\test-logs\python_analysis.log 2>&1
+    if errorlevel 1 (
+      echo [FAIL] python_analysis  ^(see tmp\test-logs\python_analysis.log^)
+      set "FAIL=1"
+      set "FAILED=!FAILED! python_analysis"
+    ) else (
+      echo [PASS] python_analysis
+    )
   )
 )
 

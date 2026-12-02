@@ -73,6 +73,8 @@ var _regrouped := false
 var _abort_base := 8
 var _last_alive := 0
 var _death_ctx := {} # bot -> context string at its last alive tick (diagnostics)
+var _enemy_last_y := {} # enemy bot -> y at its last alive tick (elev_kills measurement)
+var _fail_noted := {} # drill instance id -> true (room_fail counted once)
 var _ft_alive: Array[int] = []
 var _ft_loss_time: Array[float] = []
 
@@ -127,7 +129,10 @@ func setup(
 	metrics = {
 		"t_gate": -1.0, "t_breach": -1.0, "t_clear": -1.0, "rooms_cleared": 0, "peel_backs": 0,
 		"gate_assaults": 0, "gate_success": 0, "gate_fail": 0, "aborts": 0, "regroups": 0, "kia_by_phase": {},
+		"approach_count": 0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0, "room_fail": 0,
 	}
+	_enemy_last_y.clear()
+	_fail_noted.clear()
 	_rally_pos = Vector3.ZERO
 	for b in _alive_swat():
 		_rally_pos += b.global_position
@@ -157,6 +162,7 @@ func tick(delta: float, enemy_bots: Array) -> void:
 
 	intel.update_from_observations(swat, delta)
 	_update_metrics(swat, pname)
+	_measure_tick(delta, swat, enemy_bots)
 
 	# Check abort/regroup on heavy casualties (base = team size at the start, or at the regroup)
 	var abort_frac := doctrine.abort_casualty_ratio if doctrine != null else ABORT_CASUALTY_FRAC
@@ -258,6 +264,44 @@ func _update_metrics(swat: Array[SquadBot], pname: String) -> void:
 	metrics["rooms_cleared"] = cleared_rooms.size()
 
 
+## Measurement only (no behaviour change): exposed_time (alive SWAT in the camp rect with no held cover, seconds x bots),
+## elev_kills (enemies killed by SWAT while above y = 2.5, same threshold as the killer_*_elev_* classification),
+## room_fail (a room drill whose team was wiped; cancelled drills are counted at the cancel sites).
+func _measure_tick(delta: float, swat: Array[SquadBot], enemy_bots: Array) -> void:
+	var exposed := 0
+	for b in swat:
+		if _camp_rect.has_point(Vector2(b.global_position.x, b.global_position.z)) and b.get_current_cover() == null:
+			exposed += 1
+	metrics["exposed_time"] = float(metrics.get("exposed_time", 0.0)) + delta * float(exposed)
+	# enemy_bots only holds living bots (SquadBot._die() leaves the registry), so deaths are detected on the
+	# bots tracked from earlier ticks.
+	for e in enemy_bots:
+		if is_instance_valid(e) and e is SquadBot and (e as SquadBot).is_alive():
+			_enemy_last_y[e] = (e as SquadBot).global_position.y
+	for eb in _enemy_last_y.keys():
+		if not is_instance_valid(eb):
+			_enemy_last_y.erase(eb)
+			continue
+		if (eb as SquadBot).is_alive():
+			continue
+		var killer = (eb as SquadBot)._last_attacker
+		if float(_enemy_last_y[eb]) > 2.5 and is_instance_valid(killer) and killer is SquadBot and (killer as SquadBot).team == 0:
+			metrics["elev_kills"] = int(metrics.get("elev_kills", 0)) + 1
+		_enemy_last_y.erase(eb)
+	for ft in _fireteams:
+		if ft._active_drill != null and ft.alive_members().is_empty():
+			_note_room_fail(ft)
+
+
+## Counts a room drill that ends without clearing its room (once per drill instance).
+func _note_room_fail(ft: FireteamLeader) -> void:
+	var d = ft._active_drill
+	if d == null or _fail_noted.has(d.get_instance_id()):
+		return
+	_fail_noted[d.get_instance_id()] = true
+	metrics["room_fail"] = int(metrics.get("room_fail", 0)) + 1
+
+
 func _bot_ctx(b: SquadBot) -> String:
 	var ft = b.fireteam
 	if ft == null:
@@ -272,6 +316,8 @@ func get_metrics() -> Dictionary:
 	var m := metrics.duplicate(true)
 	m["rooms_cleared"] = cleared_rooms.size()
 	m["gate_attempts_left_cycle"] = _gate_attempts
+	for k in ["approach_dist_sum", "approach_time_sum", "exposed_time"]:
+		m[k] = snappedf(float(m.get(k, 0.0)), 0.01)
 	return m
 
 
@@ -451,6 +497,7 @@ func _begin_abort(reason: String) -> void:
 		var alive := ft.alive_members()
 		if alive.is_empty():
 			continue
+		_note_room_fail(ft)
 		ft.cancel_room_clear()
 		if _bm != null and _bm.has_method("_build_fireteam_route") and _nav_map.is_valid():
 			ft.set_route(_bm._build_fireteam_route(_nav_map, alive[0].global_position, Vector3.INF, _rally_pos))
@@ -562,6 +609,7 @@ func _merge_lone_survivors() -> void:
 		if main == null:
 			continue
 		var b: SquadBot = lone.alive_members()[0]
+		_note_room_fail(lone)
 		lone.cancel_room_clear()
 		_release_team_rooms(lone)
 		main.absorb(lone)

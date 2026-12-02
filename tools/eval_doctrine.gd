@@ -10,6 +10,10 @@ var _cap := 240.0
 var _speed := 4.0
 var _jobs := 4
 var _out_path := ""
+var _tag := ""
+var _set_arg := "" # --set=name:value,... doctrine gene overrides (passed to every match)
+
+const FITNESS_VERSION := 1
 
 
 func _init() -> void:
@@ -35,9 +39,29 @@ func _parse_args() -> void:
 			_jobs = maxi(1, int(a.substr(7)))
 		elif a.begins_with("--out="):
 			_out_path = a.substr(6)
+		elif a.begins_with("--tag="):
+			_tag = a.substr(6)
+		elif a.begins_with("--set="):
+			_set_arg = a.substr(6)
 
 
 func _run() -> void:
+	var overrides := {}
+	if not _set_arg.is_empty():
+		overrides = SwatDoctrine.parse_overrides(_set_arg)
+		var errs := SwatDoctrine.new().apply_overrides(overrides)
+		if overrides.size() != _set_arg.split(",", false).size():
+			errs.append("malformed --set entry in '%s' (expected name:value,name2:value2)" % _set_arg)
+		if not errs.is_empty():
+			for e in errs:
+				printerr("ERROR: ", e)
+				print("ERROR: ", e)
+			quit(1)
+			return
+	if _out_path.is_empty() and not _tag.is_empty():
+		var dt := Time.get_datetime_dict_from_system()
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://training/evals"))
+		_out_path = "res://training/evals/%04d%02d%02d_%s.json" % [int(dt["year"]), int(dt["month"]), int(dt["day"]), _tag]
 	var godot_exe := OS.get_executable_path()
 	var tmp_dir := ProjectSettings.globalize_path("res://training/runs/eval_tmp")
 	DirAccess.make_dir_recursive_absolute(tmp_dir)
@@ -67,6 +91,8 @@ func _run() -> void:
 				"--speed=%.1f" % _speed,
 				"--out=%s" % t["out"],
 			])
+			if not _set_arg.is_empty():
+				args.append("--set=%s" % _set_arg)
 			t["pid"] = OS.create_process(godot_exe, args, false)
 			active.append(t)
 		OS.delay_msec(120)
@@ -87,7 +113,8 @@ func _run() -> void:
 	# Step-0 raid metrics (missing in older runs -> treated as never reached / 0)
 	var reach := {"t_gate": 0, "t_breach": 0, "t_clear": 0}
 	var reach_sum := {"t_gate": 0.0, "t_breach": 0.0, "t_clear": 0.0}
-	var count_sum := {"rooms_cleared": 0.0, "peel_backs": 0.0, "gate_assaults": 0.0, "gate_success": 0.0, "gate_fail": 0.0, "aborts": 0.0, "regroups": 0.0}
+	var count_sum := {"rooms_cleared": 0.0, "peel_backs": 0.0, "gate_assaults": 0.0, "gate_success": 0.0, "gate_fail": 0.0, "aborts": 0.0, "regroups": 0.0,
+		"approach_count": 0.0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0.0, "room_fail": 0.0}
 	var kia_phase := {}
 
 	for t in tasks:
@@ -131,7 +158,9 @@ func _run() -> void:
 		"avg_enemy_surrendered": es_sum / float(maxi(1, n)),
 		"avg_duration": dur_sum / float(maxi(1, n)),
 		"avg_fitness": fit_sum / float(maxi(1, n)),
-		"matches": rows,
+		"overrides": overrides,
+	"fitness_version": FITNESS_VERSION,
+	"matches": rows,
 	}
 	var nn := float(maxi(1, n))
 	var mt := {}
@@ -140,6 +169,9 @@ func _run() -> void:
 		mt[k + "_avg"] = float(reach_sum[k]) / float(maxi(1, int(reach[k])))
 	for k in count_sum:
 		mt["avg_" + k] = float(count_sum[k]) / nn
+	if float(count_sum["approach_count"]) > 0.0:
+		mt["approach_dist_avg"] = float(count_sum["approach_dist_sum"]) / float(count_sum["approach_count"])
+		mt["approach_time_avg"] = float(count_sum["approach_time_sum"]) / float(count_sum["approach_count"])
 	for k in kia_phase:
 		kia_phase[k] = float(kia_phase[k]) / nn
 	mt["avg_kia_by_phase"] = kia_phase

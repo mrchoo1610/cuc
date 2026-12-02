@@ -10,6 +10,7 @@ var _speed := 4.0
 var _out_path := ""
 var _init_alert := -1
 var _verbose := false
+var _set_arg := "" # --set=name:value,... doctrine gene overrides
 
 
 func _init() -> void:
@@ -35,6 +36,13 @@ func _parse_args() -> void:
 			_verbose = true
 		elif a.begins_with("--alert="):
 			_init_alert = int(a.substr(8))
+		elif a.begins_with("--set="):
+			_set_arg = a.substr(6)
+
+
+func println_err(msg: String) -> void:
+	printerr("ERROR: ", msg)
+	print("ERROR: ", msg)
 
 
 func _run() -> void:
@@ -43,6 +51,17 @@ func _run() -> void:
 		var loaded := ResourceLoader.load(_doctrine_path)
 		if loaded is SwatDoctrine:
 			doc = loaded as SwatDoctrine
+	if not _set_arg.is_empty():
+		doc = doc.duplicate() as SwatDoctrine # never modify the cached/on-disk resource
+		var ov := SwatDoctrine.parse_overrides(_set_arg)
+		var errs := doc.apply_overrides(ov)
+		if ov.size() != _set_arg.split(",", false).size():
+			errs.append("malformed --set entry in '%s'" % _set_arg)
+		if not errs.is_empty():
+			for e in errs:
+				println_err(e)
+			quit(1)
+			return
 
 	RaidManager.active_doctrine = doc
 	RaidManager.use_fireteams = true

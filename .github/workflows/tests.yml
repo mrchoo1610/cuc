@@ -38,7 +38,7 @@ jobs:
       - name: Run headless tests
         run: |
           fail=0
-          for t in validate_anims test_phase5_6 test_room_entry test_camp test_phase4 test_anim_suite; do
+          for t in validate_anims test_phase5_6 test_room_entry test_tuning test_camp test_phase4 test_anim_suite; do
             echo "::group::$t"
             # --fixed-fps only for the anim suite; test_camp fails with it (navmesh sync after bake)
             fps=""; [ "$t" = "test_anim_suite" ] && fps="--fixed-fps 60"
@@ -50,3 +50,10 @@ jobs:
             echo "::endgroup::"
           done
           exit $fail
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python analysis tests
+        run: python -m unittest discover -s tools/analysis -p "test_*.py"

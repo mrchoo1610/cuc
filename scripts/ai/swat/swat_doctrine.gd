@@ -77,6 +77,37 @@ static func from_vector(v: PackedFloat32Array) -> SwatDoctrine:
 	return d
 
 
+## Parses "name:value,name2:value2" into {name: float}. Malformed entries (no ':', empty name, non-numeric value) are skipped.
+static func parse_overrides(s: String) -> Dictionary:
+	var out := {}
+	for part in s.split(",", false):
+		var kv := part.strip_edges().split(":")
+		if kv.size() != 2:
+			continue
+		var key := kv[0].strip_edges()
+		var val := kv[1].strip_edges()
+		if key.is_empty() or not val.is_valid_float():
+			continue
+		out[key] = val.to_float()
+	return out
+
+
+## Applies {gene: value} overrides, clamping each value to the gene's range. Returns one error string per unknown gene
+## (unknown genes are not applied).
+func apply_overrides(d: Dictionary) -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key in d:
+		var found := false
+		for g in GENES:
+			if g[0] == str(key):
+				set(g[0], clampf(float(d[key]), float(g[1]), float(g[2])))
+				found = true
+				break
+		if not found:
+			errors.append("unknown gene: %s" % str(key))
+	return errors
+
+
 func planner_weights() -> Dictionary:
 	return {
 		"w_stealth": w_stealth,
