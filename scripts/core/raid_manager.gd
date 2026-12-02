@@ -44,6 +44,9 @@ static var use_garrison := true
 ## Phase 3: SWAT fireteams (formation, bounding overwatch, focus fire; scripts/ai/swat/). Off = Phase 2 behaviour (every SWAT in
 ## the 5v5 search AI); tools/lethality_report.gd --fireteam=0 uses it for the BEFORE run.
 static var use_fireteams := true
+## Phase 4: RaidCommander (RECON/INFILTRATE/BREACH/CLEAR/CONSOLIDATE, RaidPlanner, IntelMap, Skills, Stack & Breach).
+static var use_commander := true
+static var active_doctrine: SwatDoctrine = null
 const FIRETEAM_TICK := 0.25 # leader tick period (4 Hz)
 const FIRETEAM_WAYPOINT_GAP := 6.0
 const FIRETEAM_NAMES: Array[String] = ["Red", "Blue"]
@@ -74,8 +77,12 @@ var _hud_timer := 0.0
 var _anim_tuning = null
 var garrison: CampGarrison = null
 var fireteams: Array[FireteamLeader] = []
+var commander: RaidCommander = null
 var _ft_accum := 0.0
 var _ft_overlay: MeshInstance3D = null
+var _vision_mode := 0 # 0=OFF, 1=SWAT, 2=ENEMY, 3=BOTH
+var _vision_overlay: MeshInstance3D = null
+const VISION_MODE_NAMES: Array[String] = ["OFF", "SWAT", "ENEMY", "BOTH"]
 ## True once >= 90 % of the camp is dead or surrendered (Phase 2 win condition, logged once).
 var camp_neutralized := false
 
@@ -133,6 +140,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			load_preset(3)
 		KEY_T:
 			toggle_overlay()
+		KEY_V:
+			cycle_vision_overlay()
 		KEY_H:
 			toggle_roofs()
 		KEY_P:
@@ -433,6 +442,7 @@ func _spawn_swat(hold: bool) -> void:
 ## centre (placeholder until the Phase 4 RaidCommander). The two teams prefer different gates / HQ rooms.
 func _setup_fireteams(teams: Array) -> void:
 	fireteams.clear()
+	commander = null
 	_ft_accum = 0.0
 	var nav := _camp.get_navigation_map()
 	var gates := _camp.get_gates()
@@ -467,8 +477,16 @@ func _setup_fireteams(teams: Array) -> void:
 		var route := _build_fireteam_route(nav, start, gate_pos if gi >= 0 else Vector3.INF, target)
 		var ft := FireteamLeader.new()
 		ft.setup(FIRETEAM_NAMES[t % FIRETEAM_NAMES.size()], bots, route, _camp, nav)
+		if active_doctrine != null:
+			ft.apply_doctrine(active_doctrine)
 		ft.log_cb = Callable(self, "_log")
 		fireteams.append(ft)
+	if use_commander and not fireteams.is_empty():
+		commander = RaidCommander.new()
+		commander.log_cb = Callable(self, "_log")
+		commander.setup(_camp, garrison, fireteams, _coordinators.get(0) as SquadCoordinator, _projectiles_root, self, _vfx_root, nav, active_doctrine)
+	else:
+		commander = null
 
 
 const FT_COLORS: Array[Color] = [Color(1.0, 0.35, 0.3), Color(0.35, 0.6, 1.0)]
@@ -542,6 +560,76 @@ func _ov_line(im: ImmediateMesh, a: Vector3, b: Vector3, c: Color) -> void:
 func _ov_cross(im: ImmediateMesh, p: Vector3, r: float, c: Color) -> void:
 	_ov_line(im, p + Vector3(-r, 0.0, 0.0), p + Vector3(r, 0.0, 0.0), c)
 	_ov_line(im, p + Vector3(0.0, 0.0, -r), p + Vector3(0.0, 0.0, r), c)
+
+
+func cycle_vision_overlay() -> void:
+	_vision_mode = (_vision_mode + 1) % 4
+	_update_vision_overlay()
+	_refresh_hud()
+	_log("Vision overlay: %s" % VISION_MODE_NAMES[_vision_mode])
+
+
+## Vision overlay (key V): draws vision cone/circle & active LOS sightlines for SWAT / Enemy / Both.
+func _update_vision_overlay() -> void:
+	if _vision_mode == 0:
+		if _vision_overlay != null:
+			_vision_overlay.visible = false
+		return
+	if _vision_overlay == null:
+		_vision_overlay = MeshInstance3D.new()
+		_vision_overlay.name = "VisionOverlay"
+		_vision_overlay.mesh = ImmediateMesh.new()
+		_vision_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.no_depth_test = true
+		mat.render_priority = 9
+		_vision_overlay.material_override = mat
+		add_child(_vision_overlay)
+	_vision_overlay.visible = true
+	var im := _vision_overlay.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	var up := Vector3(0.0, 0.25, 0.0)
+	for raw in SquadBot.get_all_bots(get_tree()):
+		if not (raw is SquadBot):
+			continue
+		var b := raw as SquadBot
+		if not b.is_alive() or b.surrendered:
+			continue
+		if _vision_mode == 1 and b.team != 0:
+			continue
+		if _vision_mode == 2 and b.team != 1:
+			continue
+		var col := Color(0.25, 0.85, 1.0, 0.45) if b.team == 0 else Color(1.0, 0.38, 0.20, 0.38)
+		var origin := b.global_position + up
+		var r := b.vision_range
+		var full_360 := b.get_alert_timer() > 0.0 or b.has_intel()
+		var fwd := -b.global_basis.z
+		fwd.y = 0.0
+		var base_ang := atan2(fwd.z, fwd.x) if fwd.length_squared() > 0.001 else -PI * 0.5
+		var half_span := PI if full_360 else deg_to_rad(100.0)
+		var segs := 18 if full_360 else 12
+		var prev := Vector3.ZERO
+		for s in range(segs + 1):
+			var a := base_ang - half_span + (2.0 * half_span) * (float(s) / float(segs))
+			var pt := origin + Vector3(cos(a) * r, 0.0, sin(a) * r)
+			if s > 0:
+				_ov_line(im, prev, pt, col)
+			prev = pt
+		if not full_360:
+			var p_left := origin + Vector3(cos(base_ang - half_span) * r, 0.0, sin(base_ang - half_span) * r)
+			var p_right := origin + Vector3(cos(base_ang + half_span) * r, 0.0, sin(base_ang + half_span) * r)
+			_ov_line(im, origin, p_left, col)
+			_ov_line(im, origin, p_right, col)
+		if bool(b.get("_has_visual_los")):
+			var tgt = b.get("_target_enemy")
+			if tgt is Node3D and is_instance_valid(tgt):
+				var sight_col := Color(0.25, 1.0, 0.45, 0.90) if b.team == 0 else Color(1.0, 0.15, 0.15, 0.90)
+				_ov_line(im, b.global_position + Vector3(0.0, 1.2, 0.0), (tgt as Node3D).global_position + Vector3(0.0, 1.2, 0.0), sight_col)
+	im.surface_end()
 
 
 ## Navmesh path start -> gate -> target, thinned so consecutive waypoints are >= FIRETEAM_WAYPOINT_GAP apart.
@@ -625,6 +713,7 @@ func _clear_units() -> void:
 		garrison = null
 	camp_neutralized = false
 	fireteams.clear()
+	commander = null
 	_ft_accum = 0.0
 	if _ft_overlay != null:
 		(_ft_overlay.mesh as ImmediateMesh).clear_surfaces()
@@ -760,11 +849,19 @@ func _physics_process(delta: float) -> void:
 	if not fireteams.is_empty():
 		_ft_accum += delta
 		if _ft_accum >= FIRETEAM_TICK - 0.0001:
+			if commander != null:
+				var enemies: Array = []
+				for b in SquadBot.get_all_bots(get_tree()):
+					if b is SquadBot and (b as SquadBot).team == 1:
+						enemies.append(b)
+				commander.tick(_ft_accum, enemies)
 			for ft in fireteams:
 				ft.tick(_ft_accum)
 			_ft_accum = 0.0
 			if _overlay_on:
 				_update_fireteam_overlay()
+			if _vision_mode > 0:
+				_update_vision_overlay()
 
 
 func _process(delta: float) -> void:
@@ -826,6 +923,9 @@ func _refresh_hud() -> void:
 			garrison.level_name(), int(gs["time_in_level"]), int(round(float(gs["morale_avg"]))), int(gs["routing"]),
 			int(gs["surrendered"]), int(gs["neutralized"]), int(gs["total"])])
 	lines.append(_swat_kit_line())
+	if commander != null:
+		var cd := commander.get_debug()
+		lines.append("CMD: %s (%s, %d/%d rooms)" % [str(cd["phase"]), str(cd["approach"]), int(cd["cleared"]), int(cd["total_rooms"])])
 	if not fireteams.is_empty():
 		var parts_ft: Array[String] = []
 		for ft in fireteams:
@@ -837,7 +937,7 @@ func _refresh_hud() -> void:
 			parts_ft.append(txt)
 		lines.append(" | ".join(parts_ft))
 	lines.append("")
-	lines.append("[R] new seed  [1-4] preset  [T] overlay  [H] roofs")
+	lines.append("[R] new seed  [1-4] preset  [T] overlay  [V] vision: %s  [H] roofs" % VISION_MODE_NAMES[_vision_mode])
 	lines.append("[P] preview units  [Space] live test  [G] alert level +1  [Tab] demo range")
 	lines.append("[WASD] pan  [Q/E] rotate  [wheel] zoom")
 	_hud.set_info("\n".join(lines))

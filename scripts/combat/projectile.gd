@@ -19,6 +19,7 @@ var _vfx_parent: Node = null
 var _suppressed_ids: Dictionary = {}
 var _suppression_power := 1.0
 var _armor_pen := 0.0
+var _trail: BulletTrail = null
 
 @onready var _tracer_mesh: MeshInstance3D = $TracerMesh
 
@@ -49,9 +50,15 @@ func init_bullet(
 	if _tracer_mesh:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = tracer_color
+		mat.albedo_color = tracer_color.lerp(Color.WHITE, 0.35)
+		mat.emission_enabled = true
+		mat.emission = tracer_color
+		mat.emission_energy_multiplier = 2.2
 		_tracer_mesh.material_override = mat
+		_tracer_mesh.scale = Vector3(0.85, 0.85, clampf(speed / 45.0, 0.8, 1.75))
 		_orient_to_velocity()
+
+	_trail = BulletTrail.attach(_vfx_parent, origin, tracer_color)
 
 
 func _physics_process(delta: float) -> void:
@@ -66,6 +73,7 @@ func _physics_process(delta: float) -> void:
 func _tick(delta: float) -> void:
 	_age += delta
 	if _age >= MAX_LIFETIME:
+		_detach_trail(global_position)
 		queue_free()
 		return
 
@@ -109,10 +117,11 @@ func _tick(delta: float) -> void:
 			if _battle_manager and _battle_manager.has_method("record_hit"):
 				_battle_manager.record_hit(_shooter, target_bot)
 			if target_bot.has_method("take_anatomical_hit"):
-				target_bot.take_anatomical_hit(hb.body_part, hit_pos, _velocity.normalized(), _shooter, _armor_pen)
+				target_bot.take_anatomical_hit(hb.body_part, hit_pos, _velocity.normalized(), _shooter, _armor_pen, _damage)
 			elif target_bot.has_method("take_bullet_hit"):
 				target_bot.take_bullet_hit(_damage, hit_pos, _velocity.normalized(), _shooter)
 			ImpactVFX.spawn(_vfx_parent, hit_pos, hit_normal, ImpactVFX.Kind.UNIT_HIT)
+			_detach_trail(hit_pos)
 			queue_free()
 			return
 		elif collider and collider.has_method("take_bullet_hit"):
@@ -127,6 +136,7 @@ func _tick(delta: float) -> void:
 				_battle_manager.record_hit(_shooter, collider)
 			collider.take_bullet_hit(_damage, hit_pos, _velocity.normalized(), _shooter)
 			ImpactVFX.spawn(_vfx_parent, hit_pos, hit_normal, ImpactVFX.Kind.UNIT_HIT)
+			_detach_trail(hit_pos)
 			queue_free()
 			return
 		else:
@@ -142,16 +152,22 @@ func _tick(delta: float) -> void:
 				global_position = hit_pos + hit_normal * 0.08
 				_set_ricochet_color()
 				_orient_to_velocity()
+				if _trail and is_instance_valid(_trail):
+					_trail.add_point(hit_pos, true)
+					_trail.set_tint(Color(1.0, 0.68, 0.18))
 				ImpactVFX.spawn(_vfx_parent, hit_pos, hit_normal, ImpactVFX.Kind.RICOCHET)
 				if _battle_manager and _battle_manager.has_method("record_ricochet"):
 					_battle_manager.record_ricochet(_shooter)
 				return
 			else:
 				ImpactVFX.spawn(_vfx_parent, hit_pos, hit_normal, ImpactVFX.Kind.WALL_SPARK)
+				_detach_trail(hit_pos)
 				queue_free()
 				return
 
 	global_position = next_pos
+	if _trail and is_instance_valid(_trail):
+		_trail.add_point(next_pos)
 	_orient_to_velocity()
 
 
@@ -180,9 +196,18 @@ func _check_near_miss_suppression(a: Vector3, b: Vector3) -> void:
 				node.apply_suppression(0.22 * _suppression_power, _shooter, _velocity.normalized())
 
 
+func _detach_trail(end_pos: Vector3) -> void:
+	if _trail and is_instance_valid(_trail):
+		_trail.detach_and_fade(end_pos)
+		_trail = null
+
+
 func _set_ricochet_color() -> void:
 	if _tracer_mesh and _tracer_mesh.material_override is StandardMaterial3D:
-		(_tracer_mesh.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.92, 0.25)
+		var mat := _tracer_mesh.material_override as StandardMaterial3D
+		mat.albedo_color = Color(1.0, 0.85, 0.25)
+		mat.emission = Color(1.0, 0.55, 0.12)
+		mat.emission_energy_multiplier = 3.2
 
 
 func _orient_to_velocity() -> void:

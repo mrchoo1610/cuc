@@ -1,0 +1,4275 @@
+{
+	"avg_duration": 222.186666666667,
+	"avg_enemy_killed": 23.0,
+	"avg_enemy_surrendered": 0.366666666666667,
+	"avg_fitness": -172.128333333333,
+	"avg_swat_kia": 6.66666666666667,
+	"avg_swat_wia": 1.21666666666667,
+	"doctrine": "res://training/baseline_doctrine.tres",
+	"matches": [
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 29.0,
+			"enemy_surrendered": 2.0,
+			"fitness": -178.73,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 10.0,
+				"enemy_kills": 3.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 19.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.0,
+						"hits": 1.0,
+						"throw_d": 19.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 6.0,
+						"throw_d": 15.5
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 8.0,
+				"rooms_cleared": 6.0,
+				"t_breach": 98.4,
+				"t_clear": 105.1,
+				"t_gate": 91.5
+			},
+			"phase_times": {
+				"ABORT": 54.9333333333332,
+				"BREACH": 98.6666666666664,
+				"CLEAR": 79.7333333333331,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2000.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 207.3,
+			"enemy_killed": 32.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -193.36,
+			"frag_stats": {
+				"ally_hits": 1.0,
+				"enemy_hits": 10.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 3.0,
+						"throw_d": 19.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.9,
+						"hits": 2.0,
+						"throw_d": 23.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.3,
+						"hits": 4.0,
+						"throw_d": 10.4
+					},
+					{
+						"ally": 1.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 23.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.9,
+						"hits": 0.0,
+						"throw_d": 17.9
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:BREACH_FLASH_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 4.0,
+					"killer_room_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 8.0,
+				"rooms_cleared": 6.0,
+				"t_breach": 116.6,
+				"t_clear": 121.9,
+				"t_gate": 111.2
+			},
+			"phase_times": {
+				"ABORT": 1.86666666666667,
+				"BREACH": 115.733333333333,
+				"CLEAR": 83.4666666666665,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2001.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -151.74,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 3.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 4.9,
+						"hits": 1.0,
+						"throw_d": 22.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.8,
+						"hits": 2.0,
+						"throw_d": 18.3
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 2.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 185.4,
+				"t_clear": 192.8,
+				"t_gate": 180.8
+			},
+			"phase_times": {
+				"BREACH": 186.666666666669,
+				"CLEAR": 46.9333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2002.0,
+			"swat_kia": 5.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -184.24,
+			"frag_stats": {
+				"ally_hits": 1.0,
+				"enemy_hits": 7.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.3,
+						"hits": 2.0,
+						"throw_d": 22.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.5,
+						"hits": 2.0,
+						"throw_d": 12.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 22.3
+					},
+					{
+						"ally": 1.0,
+						"drift": 6.8,
+						"hits": 1.0,
+						"throw_d": 23.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.3,
+						"hits": 2.0,
+						"throw_d": 18.5
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_lt15": 4.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 119.2,
+				"t_clear": 119.2,
+				"t_gate": 97.1
+			},
+			"phase_times": {
+				"ABORT": 77.3333333333331,
+				"BREACH": 113.066666666666,
+				"CLEAR": 43.1999999999999,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2003.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 211.6,
+			"enemy_killed": 28.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -196.32,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 11.0,
+				"enemy_kills": 7.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.3,
+						"hits": 1.0,
+						"throw_d": 23.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 4.0,
+						"throw_d": 16.5
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 22.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 4.0,
+						"throw_d": 20.6
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/ARRIVED_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 3.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 7.0,
+				"rooms_cleared": 5.0,
+				"t_breach": 136.6,
+				"t_clear": 136.6,
+				"t_gate": 115.5
+			},
+			"phase_times": {
+				"ABORT": 8.26666666666667,
+				"BREACH": 130.4,
+				"CLEAR": 66.6666666666665,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2004.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 29.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -162.48,
+			"frag_stats": {
+				"ally_hits": 1.0,
+				"enemy_hits": 7.0,
+				"enemy_kills": 5.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 18.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.4,
+						"hits": 0.0,
+						"throw_d": 12.5
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.4,
+						"hits": 5.0,
+						"throw_d": 20.2
+					},
+					{
+						"ally": 1.0,
+						"drift": 7.5,
+						"hits": 1.0,
+						"throw_d": 24.0
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 4.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:CLEAR_in": 2.0,
+					"CLEAR/CLEARING:ENTER_in": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_room_ground_lt15": 4.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 93.9,
+				"t_clear": 98.4,
+				"t_gate": 88.0
+			},
+			"phase_times": {
+				"ABORT": 99.1999999999997,
+				"BREACH": 91.9999999999998,
+				"CLEAR": 42.1333333333333,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2005.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 19.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -151.23,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 22.7
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0,
+					"CLEAR": 1.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 3.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_room_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 152.0,
+				"t_clear": 229.4,
+				"t_gate": 148.0
+			},
+			"phase_times": {
+				"BREACH": 222.933333333338,
+				"CLEAR": 10.4,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2006.0,
+			"swat_kia": 5.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 25.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -165.23,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 4.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 0.0,
+						"throw_d": 15.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.3,
+						"hits": 2.0,
+						"throw_d": 20.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 2.0,
+						"throw_d": 7.7
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 2.0,
+				"gate_attempts_left_cycle": 2.0,
+				"gate_fail": 1.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 3.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 101.1,
+				"t_clear": 184.3,
+				"t_gate": 95.0
+			},
+			"phase_times": {
+				"ABORT": 23.7333333333333,
+				"BREACH": 177.866666666669,
+				"CLEAR": 31.7333333333333,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2007.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 168.3,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -198.16,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 21.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 4.2,
+						"hits": 0.0,
+						"throw_d": 14.9
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"CLEAR": 7.0
+				},
+				"kia_ctx": {
+					"CLEAR/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:APPROACH_out": 1.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"CLEAR/HOLD_out": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 80.3,
+				"t_clear": 88.8,
+				"t_gate": 76.3
+			},
+			"phase_times": {
+				"ABORT": 16.8,
+				"BREACH": 82.6666666666665,
+				"CLEAR": 62.3999999999999,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2008.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 7.2,
+			"duration": 204.1,
+			"enemy_killed": 23.0,
+			"enemy_surrendered": 2.0,
+			"fitness": -196.9,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 5.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 7.1,
+						"hits": 0.0,
+						"throw_d": 16.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 3.9,
+						"hits": 1.0,
+						"throw_d": 19.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.5,
+						"hits": 3.0,
+						"throw_d": 22.5
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 4.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 3.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 134.4,
+				"t_clear": 138.7,
+				"t_gate": 96.8
+			},
+			"phase_times": {
+				"ABORT": 19.2,
+				"BREACH": 131.466666666666,
+				"CLEAR": 46.1333333333332,
+				"INFILTRATE": 2.13333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2009.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 133.1,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -198.4,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 3.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/DRILL_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 113.9,
+				"t_clear": 120.0,
+				"t_gate": 106.7
+			},
+			"phase_times": {
+				"ABORT": 7.46666666666667,
+				"BREACH": 113.866666666666,
+				"CLEAR": 5.33333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2010.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 15.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -162.23,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 1.0,
+						"throw_d": 20.6
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 5.0,
+					"CLEAR": 1.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 4.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_outside_ground_ge30": 3.0,
+					"killer_outside_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 96.0,
+				"t_clear": 96.0,
+				"t_gate": 85.4
+			},
+			"phase_times": {
+				"ABORT": 140.533333333334,
+				"BREACH": 89.5999999999998,
+				"CLEAR": 3.2,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2011.0,
+			"swat_kia": 6.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 26.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -181.74,
+			"frag_stats": {
+				"ally_hits": 2.0,
+				"enemy_hits": 5.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.1,
+						"hits": 1.0,
+						"throw_d": 17.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 7.1,
+						"hits": 2.0,
+						"throw_d": 21.8
+					},
+					{
+						"ally": 2.0,
+						"drift": 0.7,
+						"hits": 4.0,
+						"throw_d": 15.3
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"CLEAR/DRILL_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_lt15": 3.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 113.9,
+				"t_clear": 118.4,
+				"t_gate": 96.0
+			},
+			"phase_times": {
+				"ABORT": 91.7333333333331,
+				"BREACH": 112.266666666666,
+				"CLEAR": 29.6,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2012.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 7.5,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -184.69,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 1.0,
+						"throw_d": 21.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.2
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 3.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 105.4,
+				"t_clear": 105.4,
+				"t_gate": 98.2
+			},
+			"phase_times": {
+				"ABORT": 33.8666666666666,
+				"BREACH": 97.8666666666664,
+				"CLEAR": 100.533333333333,
+				"INFILTRATE": 2.4,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2013.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.7,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -167.22,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.6,
+						"hits": 1.0,
+						"throw_d": 23.7
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 5.0,
+					"CLEAR": 1.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 4.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 4.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 120.0,
+				"t_clear": 128.6,
+				"t_gate": 116.6
+			},
+			"phase_times": {
+				"ABORT": 104.8,
+				"BREACH": 121.866666666666,
+				"CLEAR": 6.4,
+				"INFILTRATE": 1.6,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2014.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -171.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 90.4,
+				"t_clear": 97.1,
+				"t_gate": 85.1
+			},
+			"phase_times": {
+				"ABORT": 116.8,
+				"BREACH": 90.9333333333331,
+				"CLEAR": 25.8666666666667,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2015.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -167.73,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 7.0,
+				"enemy_kills": 3.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.1,
+						"hits": 2.0,
+						"throw_d": 23.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 5.0,
+						"throw_d": 23.7
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 100.0,
+				"t_clear": 104.8,
+				"t_gate": 96.0
+			},
+			"phase_times": {
+				"ABORT": 109.333333333333,
+				"BREACH": 98.3999999999997,
+				"CLEAR": 25.6,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2016.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 24.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -182.74,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 8.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 6.0,
+						"throw_d": 21.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 2.0,
+						"throw_d": 19.6
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 103.0,
+				"t_clear": 109.4,
+				"t_gate": 96.3
+			},
+			"phase_times": {
+				"ABORT": 94.9333333333331,
+				"BREACH": 103.2,
+				"CLEAR": 35.4666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2017.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 24.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -165.73,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 3.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 23.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.5,
+						"hits": 0.0,
+						"throw_d": 22.2
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0,
+					"CLEAR": 2.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 4.0,
+					"CLEAR/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 4.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 83.0,
+				"t_clear": 84.6,
+				"t_gate": 73.1
+			},
+			"phase_times": {
+				"ABORT": 130.4,
+				"BREACH": 78.1333333333331,
+				"CLEAR": 24.8,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2018.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 214.4,
+			"enemy_killed": 26.0,
+			"enemy_surrendered": 3.0,
+			"fitness": -195.21,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 10.0,
+				"enemy_kills": 5.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.6,
+						"hits": 2.0,
+						"throw_d": 11.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 3.2,
+						"hits": 0.0,
+						"throw_d": 17.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 2.0,
+						"throw_d": 19.5
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.6,
+						"hits": 6.0,
+						"throw_d": 22.9
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 4.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_room_ground_lt15": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 96.0,
+				"t_clear": 101.9,
+				"t_gate": 89.4
+			},
+			"phase_times": {
+				"ABORT": 76.7999999999998,
+				"BREACH": 95.7333333333331,
+				"CLEAR": 35.4666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2019.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 193.9,
+			"enemy_killed": 10.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -204.44,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 5.0,
+					"CLEAR": 1.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_out": 1.0,
+					"BREACH/BOUNDING_out": 5.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 4.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 168.6,
+				"t_clear": 168.6,
+				"t_gate": 160.3
+			},
+			"phase_times": {
+				"ABORT": 22.6666666666667,
+				"BREACH": 162.400000000001,
+				"CLEAR": 2.4,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2020.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -184.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 8.9,
+						"hits": 0.0,
+						"throw_d": 20.7
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"CLEAR/DRILL_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 3.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 100.0,
+				"t_clear": 106.7,
+				"t_gate": 96.8
+			},
+			"phase_times": {
+				"ABORT": 87.1999999999998,
+				"BREACH": 100.533333333333,
+				"CLEAR": 45.8666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2021.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 166.3,
+			"enemy_killed": 26.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -194.31,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 7.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 23.5
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 22.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 3.0,
+						"hits": 0.0,
+						"throw_d": 21.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.8,
+						"hits": 1.0,
+						"throw_d": 17.4
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 2.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 5.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 85.4,
+				"t_clear": 85.4,
+				"t_gate": 80.8
+			},
+			"phase_times": {
+				"ABORT": 16.2666666666667,
+				"BREACH": 79.1999999999998,
+				"CLEAR": 64.5333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2022.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 60.8,
+			"enemy_killed": 6.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -199.78,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 1.0,
+						"throw_d": 21.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 22.6
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 0.0,
+				"gate_attempts_left_cycle": 0.0,
+				"gate_fail": 0.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_out": 1.0,
+					"BREACH/BOUNDING_out": 5.0,
+					"BREACH/HOLD_out": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_outside_ground_ge30": 3.0,
+					"killer_outside_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"ABORT": 10.6666666666667,
+				"BREACH": 43.7333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2023.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 8.0,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -167.17,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 15.0,
+				"enemy_kills": 6.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 14.0,
+						"throw_d": 22.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 1.0,
+						"throw_d": 15.5
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 4.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 5.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 87.8,
+				"t_clear": 95.2,
+				"t_gate": 80.0
+			},
+			"phase_times": {
+				"ABORT": 112.0,
+				"BREACH": 87.1999999999998,
+				"CLEAR": 32.5333333333333,
+				"INFILTRATE": 2.93333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2024.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 17.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -169.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0,
+					"CLEAR": 2.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 3.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_outside_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 111.8,
+				"t_clear": 111.8,
+				"t_gate": 94.2
+			},
+			"phase_times": {
+				"ABORT": 117.333333333333,
+				"BREACH": 105.6,
+				"CLEAR": 10.6666666666667,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2025.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 9.4,
+			"duration": 240.0,
+			"enemy_killed": 38.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -175.61,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 13.0,
+				"enemy_kills": 7.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 0.0,
+						"throw_d": 21.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 11.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.2,
+						"hits": 1.0,
+						"throw_d": 15.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 9.0,
+						"throw_d": 22.8
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 6.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_room_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 4.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 5.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 107.5,
+				"t_clear": 115.5,
+				"t_gate": 101.1
+			},
+			"phase_times": {
+				"ABORT": 70.9333333333332,
+				"BREACH": 106.133333333333,
+				"CLEAR": 53.3333333333332,
+				"INFILTRATE": 4.26666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2026.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 33.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -144.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 18.0,
+				"enemy_kills": 9.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 3.3,
+						"hits": 2.0,
+						"throw_d": 24.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.0,
+						"hits": 5.0,
+						"throw_d": 15.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 17.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 7.0,
+						"throw_d": 17.1
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"cluster_frags": 4.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_elev_lt30": 2.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 8.0,
+				"rooms_cleared": 7.0,
+				"t_breach": 91.8,
+				"t_clear": 91.8,
+				"t_gate": 79.0
+			},
+			"phase_times": {
+				"BREACH": 85.5999999999998,
+				"CLEAR": 148.000000000001,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2027.0,
+			"swat_kia": 5.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 15.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -136.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 4.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": 114.4
+			},
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2028.0,
+			"swat_kia": 4.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 156.4,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -196.81,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 5.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 2.0,
+						"throw_d": 23.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 3.0,
+						"throw_d": 22.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.7,
+						"hits": 0.0,
+						"throw_d": 14.3
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 6.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 97.9,
+				"t_clear": 99.0,
+				"t_gate": 92.0
+			},
+			"phase_times": {
+				"ABORT": 10.6666666666667,
+				"BREACH": 92.7999999999998,
+				"CLEAR": 46.6666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2029.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 7.0,
+			"duration": 240.0,
+			"enemy_killed": 31.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -171.21,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 16.0,
+				"enemy_kills": 6.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 6.1,
+						"hits": 0.0,
+						"throw_d": 23.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 5.7,
+						"hits": 3.0,
+						"throw_d": 18.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 9.0,
+						"throw_d": 22.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 4.0,
+						"throw_d": 20.5
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 4.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_ground_lt15": 3.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 5.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 81.4,
+				"t_clear": 86.4,
+				"t_gate": 73.4
+			},
+			"phase_times": {
+				"ABORT": 80.2666666666665,
+				"BREACH": 79.4666666666665,
+				"CLEAR": 73.0666666666665,
+				"INFILTRATE": 1.86666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2030.0,
+			"swat_kia": 7.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.7,
+			"duration": 240.0,
+			"enemy_killed": 35.0,
+			"enemy_surrendered": 2.0,
+			"fitness": -158.72,
+			"frag_stats": {
+				"ally_hits": 1.0,
+				"enemy_hits": 17.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 22.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 7.0,
+						"throw_d": 18.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.1,
+						"hits": 3.0,
+						"throw_d": 17.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 4.0,
+						"throw_d": 21.7
+					},
+					{
+						"ally": 1.0,
+						"drift": 7.5,
+						"hits": 3.0,
+						"throw_d": 23.1
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:STACK_in": 3.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 4.0,
+					"killer_room_ground_lt15": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 6.0,
+				"rooms_cleared": 4.0,
+				"t_breach": 105.4,
+				"t_clear": 113.1,
+				"t_gate": 99.5
+			},
+			"phase_times": {
+				"ABORT": 45.3333333333333,
+				"BREACH": 106.4,
+				"CLEAR": 81.3333333333331,
+				"INFILTRATE": 1.6,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2031.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 7.2,
+			"duration": 177.2,
+			"enemy_killed": 42.0,
+			"enemy_surrendered": 3.0,
+			"fitness": -0.31,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 22.0,
+				"enemy_kills": 11.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 1.0,
+						"throw_d": 22.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.5,
+						"hits": 6.0,
+						"throw_d": 19.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 6.6,
+						"hits": 0.0,
+						"throw_d": 22.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 15.0,
+						"throw_d": 18.7
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"killer_outside_ground_lt30": 1.0,
+					"killer_room_ground_ge30": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 10.0,
+				"rooms_cleared": 8.0,
+				"t_breach": 93.1,
+				"t_clear": 97.9,
+				"t_gate": 86.2
+			},
+			"phase_times": {
+				"BREACH": 90.6666666666664,
+				"CLEAR": 79.1999999999998,
+				"INFILTRATE": 2.13333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2032.0,
+			"swat_kia": 3.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": true
+		},
+		{
+			"detected_at": 5.9,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -168.75,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 4.8,
+						"hits": 0.0,
+						"throw_d": 19.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.6,
+						"hits": 0.0,
+						"throw_d": 17.0
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_outside_ground_ge30": 2.0,
+					"killer_room_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 124.0,
+				"t_clear": 130.2,
+				"t_gate": 116.3
+			},
+			"phase_times": {
+				"ABORT": 59.7333333333332,
+				"BREACH": 124.266666666666,
+				"CLEAR": 49.8666666666666,
+				"INFILTRATE": 0.8,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2033.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 23.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -166.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 7.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 7.8,
+						"hits": 1.0,
+						"throw_d": 22.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 6.8,
+						"hits": 1.0,
+						"throw_d": 23.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 5.0,
+						"throw_d": 17.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.8,
+						"hits": 0.0,
+						"throw_d": 21.7
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 86.4,
+				"t_clear": 92.6,
+				"t_gate": 81.1
+			},
+			"phase_times": {
+				"ABORT": 116.8,
+				"BREACH": 86.3999999999998,
+				"CLEAR": 30.4,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2034.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 8.6,
+			"duration": 240.0,
+			"enemy_killed": 25.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -182.14,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 14.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 0.0,
+						"throw_d": 15.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 5.0,
+						"throw_d": 21.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 2.0,
+						"throw_d": 20.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 1.0,
+						"throw_d": 22.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 6.0,
+						"throw_d": 23.4
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/DRILL_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 3.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 85.6,
+				"t_clear": 92.6,
+				"t_gate": 81.9
+			},
+			"phase_times": {
+				"ABORT": 109.333333333333,
+				"BREACH": 83.9999999999998,
+				"CLEAR": 37.8666666666666,
+				"INFILTRATE": 3.46666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2035.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 37.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -175.49,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 14.0,
+				"enemy_kills": 6.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 23.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 5.0,
+						"throw_d": 22.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 4.0,
+						"throw_d": 22.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 3.0,
+						"throw_d": 19.7
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 3.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_room_ground_lt15": 4.0,
+					"killer_room_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 8.0,
+				"rooms_cleared": 6.0,
+				"t_breach": 95.8,
+				"t_clear": 100.3,
+				"t_gate": 89.4
+			},
+			"phase_times": {
+				"ABORT": 60.5333333333332,
+				"BREACH": 94.1333333333331,
+				"CLEAR": 78.9333333333331,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2036.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 7.5,
+			"duration": 240.0,
+			"enemy_killed": 24.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -182.69,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 21.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 5.0,
+						"hits": 1.0,
+						"throw_d": 22.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.7,
+						"hits": 0.0,
+						"throw_d": 21.3
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:ENTER_in": 2.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_room_ground_lt30": 3.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 6.0,
+				"rooms_cleared": 4.0,
+				"t_breach": 111.0,
+				"t_clear": 118.2,
+				"t_gate": 103.2
+			},
+			"phase_times": {
+				"ABORT": 78.6666666666665,
+				"BREACH": 110.666666666666,
+				"CLEAR": 42.9333333333333,
+				"INFILTRATE": 2.4,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2037.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 29.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -163.24,
+			"frag_stats": {
+				"ally_hits": 1.0,
+				"enemy_hits": 6.0,
+				"enemy_kills": 3.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.3,
+						"hits": 1.0,
+						"throw_d": 23.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 22.5
+					},
+					{
+						"ally": 1.0,
+						"drift": 4.9,
+						"hits": 1.0,
+						"throw_d": 20.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 4.0,
+						"throw_d": 22.7
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 6.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 3.0,
+					"killer_room_ground_lt15": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 167.5,
+				"t_clear": 171.8,
+				"t_gate": 162.7
+			},
+			"phase_times": {
+				"ABORT": 3.2,
+				"BREACH": 165.600000000002,
+				"CLEAR": 64.7999999999999,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2038.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 203.3,
+			"enemy_killed": 29.0,
+			"enemy_surrendered": 3.0,
+			"fitness": -193.16,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.8,
+						"hits": 2.0,
+						"throw_d": 18.6
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 82.7,
+				"t_clear": 87.5,
+				"t_gate": 76.3
+			},
+			"phase_times": {
+				"ABORT": 63.9999999999999,
+				"BREACH": 81.3333333333331,
+				"CLEAR": 51.7333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2039.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -160.74,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 9.1,
+						"hits": 0.0,
+						"throw_d": 20.6
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 128.8,
+				"t_clear": 131.2,
+				"t_gate": 124.8
+			},
+			"phase_times": {
+				"ABORT": 69.5999999999998,
+				"BREACH": 125.066666666666,
+				"CLEAR": 38.9333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2040.0,
+			"swat_kia": 6.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 23.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -183.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.6,
+						"hits": 0.0,
+						"throw_d": 22.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 1.0,
+						"throw_d": 24.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.8,
+						"hits": 0.0,
+						"throw_d": 22.7
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"CLEAR/CLEARING:BREACH_FLASH_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 6.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 80.8,
+				"t_clear": 85.9,
+				"t_gate": 73.4
+			},
+			"phase_times": {
+				"ABORT": 88.5333333333331,
+				"BREACH": 79.7333333333331,
+				"CLEAR": 65.3333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2041.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 19.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -168.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/DRILL_in": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 133.6,
+				"t_clear": 138.2,
+				"t_gate": 129.6
+			},
+			"phase_times": {
+				"ABORT": 10.1333333333333,
+				"BREACH": 132.0,
+				"CLEAR": 91.4666666666664,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2042.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 23.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -175.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 4.0,
+				"enemy_kills": 4.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 0.0,
+						"throw_d": 22.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 4.0,
+						"throw_d": 23.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 4.8,
+						"hits": 0.0,
+						"throw_d": 19.1
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 4.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 81.6,
+				"t_clear": 85.9,
+				"t_gate": 72.8
+			},
+			"phase_times": {
+				"ABORT": 116.8,
+				"BREACH": 79.7333333333331,
+				"CLEAR": 37.0666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2043.0,
+			"swat_kia": 7.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 28.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -162.99,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 4.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.6,
+						"hits": 0.0,
+						"throw_d": 20.3
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.1,
+						"hits": 0.0,
+						"throw_d": 17.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.5,
+						"hits": 1.0,
+						"throw_d": 12.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.5,
+						"hits": 3.0,
+						"throw_d": 20.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.3,
+						"hits": 0.0,
+						"throw_d": 22.9
+					}
+				],
+				"thrown": 5.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 3.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_room_ground_lt15": 3.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 9.0,
+				"rooms_cleared": 7.0,
+				"t_breach": 102.2,
+				"t_clear": 109.6,
+				"t_gate": 95.8
+			},
+			"phase_times": {
+				"ABORT": 20.2666666666667,
+				"BREACH": 103.466666666666,
+				"CLEAR": 109.866666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2044.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 5.9,
+			"duration": 224.4,
+			"enemy_killed": 17.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -202.47,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.2,
+						"hits": 1.0,
+						"throw_d": 21.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.4,
+						"hits": 0.0,
+						"throw_d": 22.9
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_out": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:APPROACH_out": 1.0,
+					"CLEAR/HOLD_out": 1.0,
+					"killer_camp_ground_ge30": 4.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 90.7,
+				"t_clear": 91.0,
+				"t_gate": 86.4
+			},
+			"phase_times": {
+				"ABORT": 12.2666666666667,
+				"BREACH": 85.0666666666665,
+				"CLEAR": 121.066666666666,
+				"INFILTRATE": 0.8,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2045.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 224.8,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -199.97,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 6.0,
+				"enemy_kills": 3.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.6,
+						"hits": 0.0,
+						"throw_d": 20.6
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 2.0,
+						"throw_d": 20.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 3.0,
+						"throw_d": 23.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.6,
+						"hits": 1.0,
+						"throw_d": 23.0
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:CLEAR_in": 2.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_lt15": 5.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 5.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 85.4,
+				"t_clear": 92.6,
+				"t_gate": 78.4
+			},
+			"phase_times": {
+				"ABORT": 78.3999999999998,
+				"BREACH": 86.1333333333331,
+				"CLEAR": 53.5999999999999,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2046.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 202.7,
+			"enemy_killed": 15.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -202.37,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.1,
+						"hits": 0.0,
+						"throw_d": 22.6
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/DRILL_in": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/BOUNDING_in": 2.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"CLEAR/CLEARING:STACK_out": 1.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_ge30": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 84.0,
+				"t_clear": 94.4,
+				"t_gate": 79.5
+			},
+			"phase_times": {
+				"ABORT": 10.1333333333333,
+				"BREACH": 87.9999999999998,
+				"CLEAR": 97.8666666666664,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2047.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 30.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -179.74,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.4,
+						"hits": 1.0,
+						"throw_d": 20.5
+					},
+					{
+						"ally": 0.0,
+						"drift": 3.9,
+						"hits": 0.0,
+						"throw_d": 21.4
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt15": 3.0,
+					"killer_outside_ground_lt30": 1.0,
+					"killer_room_ground_lt15": 1.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 96.6,
+				"t_clear": 101.9,
+				"t_gate": 90.7
+			},
+			"phase_times": {
+				"ABORT": 76.5333333333331,
+				"BREACH": 95.7333333333331,
+				"CLEAR": 61.3333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2048.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 1.0,
+			"fitness": -176.99,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 3.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.1
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 23.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.1,
+						"hits": 0.0,
+						"throw_d": 23.2
+					}
+				],
+				"thrown": 3.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 5.0,
+					"CLEAR/CLEARING:STACK_in": 1.0,
+					"killer_camp_ground_ge30": 3.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_room_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 92.0,
+				"t_clear": 92.0,
+				"t_gate": 85.4
+			},
+			"phase_times": {
+				"ABORT": 73.8666666666665,
+				"BREACH": 85.8666666666664,
+				"CLEAR": 73.8666666666665,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2049.0,
+			"swat_kia": 7.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -184.73,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 4.0,
+				"enemy_kills": 2.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 2.0,
+						"throw_d": 23.4
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 2.0,
+						"throw_d": 20.4
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:CLEAR_in": 1.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt15": 2.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 88.8,
+				"t_clear": 94.2,
+				"t_gate": 80.3
+			},
+			"phase_times": {
+				"ABORT": 89.3333333333331,
+				"BREACH": 87.7333333333331,
+				"CLEAR": 56.2666666666665,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2050.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 17.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -169.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 4.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.2,
+						"hits": 1.0,
+						"throw_d": 23.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 3.0,
+						"throw_d": 20.8
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 5.0,
+					"CLEAR": 1.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 3.0,
+					"BREACH/DRILL_in": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 1.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 105.4,
+				"t_clear": 111.0,
+				"t_gate": 99.0
+			},
+			"phase_times": {
+				"ABORT": 123.2,
+				"BREACH": 104.8,
+				"CLEAR": 5.6,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2051.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 226.0,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -200.04,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 5.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 3.5,
+						"hits": 1.0,
+						"throw_d": 23.7
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.7,
+						"hits": 4.0,
+						"throw_d": 15.1
+					}
+				],
+				"thrown": 2.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 2.0,
+					"CLEAR/CLEARING:APPROACH_in": 1.0,
+					"CLEAR/CLEARING:ENTER_in": 1.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 141.9,
+				"t_clear": 147.2,
+				"t_gate": 135.2
+			},
+			"phase_times": {
+				"ABORT": 38.9333333333333,
+				"BREACH": 141.066666666667,
+				"CLEAR": 39.7333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2052.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -167.24,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 1.0,
+						"throw_d": 23.6
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 2.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"killer_camp_ground_ge30": 3.0,
+					"killer_camp_ground_lt30": 1.0,
+					"killer_room_ground_ge30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 128.0,
+				"t_clear": 128.0,
+				"t_gate": 83.0
+			},
+			"phase_times": {
+				"ABORT": 48.2666666666666,
+				"BREACH": 121.866666666666,
+				"CLEAR": 63.4666666666665,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2053.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 8.3,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -185.65,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 0.0,
+				"enemy_kills": 0.0,
+				"events": [],
+				"thrown": 0.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"kia_ctx": {
+					"ABORT/HOLD_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"CLEAR/CLEARING:APPROACH_out": 1.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_ge30": 3.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 140.8,
+				"t_clear": 146.4,
+				"t_gate": 136.6
+			},
+			"phase_times": {
+				"ABORT": 56.7999999999999,
+				"BREACH": 138.133333333333,
+				"CLEAR": 36.5333333333333,
+				"INFILTRATE": 3.2,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2054.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 138.0,
+			"enemy_killed": 46.0,
+			"enemy_surrendered": 0.0,
+			"fitness": 34.36,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 31.0,
+				"enemy_kills": 24.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 6.7,
+						"hits": 4.0,
+						"throw_d": 23.8
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.9,
+						"hits": 13.0,
+						"throw_d": 19.9
+					},
+					{
+						"ally": 0.0,
+						"drift": 2.0,
+						"hits": 0.0,
+						"throw_d": 16.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 14.0,
+						"throw_d": 16.4
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 0.0,
+				"cluster_frags": 2.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"CLEAR": 2.0
+				},
+				"kia_ctx": {
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"killer_camp_ground_lt15": 1.0,
+					"killer_camp_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 4.0,
+				"rooms_cleared": 2.0,
+				"t_breach": 90.4,
+				"t_clear": 98.4,
+				"t_gate": 83.8
+			},
+			"phase_times": {
+				"BREACH": 92.2666666666664,
+				"CLEAR": 39.4666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2055.0,
+			"swat_kia": 2.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": true
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 210.5,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -200.27,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 1.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.5,
+						"hits": 1.0,
+						"throw_d": 18.3
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 1.0,
+				"gate_success": 0.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"CLEAR": 6.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 6.0,
+					"killer_camp_ground_lt30": 6.0,
+					"killer_room_ground_ge30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 87.0,
+				"t_clear": 87.5,
+				"t_gate": 81.4
+			},
+			"phase_times": {
+				"ABORT": 22.1333333333333,
+				"BREACH": 81.3333333333331,
+				"CLEAR": 100.8,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2056.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 8.0,
+			"duration": 240.0,
+			"enemy_killed": 24.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -182.67,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 9.0,
+				"enemy_kills": 6.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 0.0,
+						"throw_d": 17.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.4,
+						"hits": 4.0,
+						"throw_d": 21.0
+					},
+					{
+						"ally": 0.0,
+						"drift": 0.1,
+						"hits": 4.0,
+						"throw_d": 22.2
+					},
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 1.0,
+						"throw_d": 22.7
+					}
+				],
+				"thrown": 4.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"cluster_frags": 3.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/DRILL_in": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 2.0,
+					"CLEAR/CLEARING:STACK_in": 2.0,
+					"killer_camp_ground_ge30": 2.0,
+					"killer_camp_ground_lt30": 2.0,
+					"killer_outside_ground_ge30": 1.0,
+					"killer_room_ground_lt15": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 3.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 86.7,
+				"t_clear": 94.7,
+				"t_gate": 79.5
+			},
+			"phase_times": {
+				"ABORT": 116.266666666666,
+				"BREACH": 86.6666666666664,
+				"CLEAR": 28.8,
+				"INFILTRATE": 2.93333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2057.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 168.1,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -200.15,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 2.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 1.0,
+						"hits": 2.0,
+						"throw_d": 22.5
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 3.0,
+					"CLEAR": 3.0
+				},
+				"kia_ctx": {
+					"ABORT/BOUNDING_in": 1.0,
+					"BREACH/BOUNDING_out": 1.0,
+					"BREACH/DRILL_in": 2.0,
+					"CLEAR/CLEARING:APPROACH_in": 3.0,
+					"killer_camp_elev_ge30": 2.0,
+					"killer_camp_ground_lt30": 4.0,
+					"killer_room_ground_lt30": 1.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 115.0,
+				"t_clear": 124.0,
+				"t_gate": 110.2
+			},
+			"phase_times": {
+				"ABORT": 12.2666666666667,
+				"BREACH": 117.866666666666,
+				"CLEAR": 31.7333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2058.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 14.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -170.73,
+			"frag_stats": {
+				"ally_hits": 0.0,
+				"enemy_hits": 1.0,
+				"enemy_kills": 0.0,
+				"events": [
+					{
+						"ally": 0.0,
+						"drift": 2.7,
+						"hits": 1.0,
+						"throw_d": 23.7
+					}
+				],
+				"thrown": 1.0
+			},
+			"metrics": {
+				"aborts": 1.0,
+				"gate_assaults": 1.0,
+				"gate_attempts_left_cycle": 1.0,
+				"gate_fail": 0.0,
+				"gate_success": 1.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"kia_ctx": {
+					"BREACH/BOUNDING_out": 1.0,
+					"BREACH/DRILL_out": 1.0,
+					"CLEAR/CLEARING:APPROACH_in": 4.0,
+					"killer_camp_elev_ge30": 1.0,
+					"killer_camp_ground_ge30": 3.0,
+					"killer_camp_ground_lt30": 2.0
+				},
+				"peel_backs": 0.0,
+				"regroups": 0.0,
+				"room_starts": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 133.6,
+				"t_clear": 139.2,
+				"t_gate": 125.1
+			},
+			"phase_times": {
+				"ABORT": 77.5999999999998,
+				"BREACH": 132.8,
+				"CLEAR": 22.9333333333333,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 2059.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		}
+	],
+	"metrics": {
+		"avg_aborts": 0.9,
+		"avg_gate_assaults": 1.0,
+		"avg_gate_fail": 0.416666666666667,
+		"avg_gate_success": 0.583333333333333,
+		"avg_kia_by_phase": {
+			"ABORT": 0.566666666666667,
+			"BREACH": 1.61666666666667,
+			"CLEAR": 4.2
+		},
+		"avg_peel_backs": 0.0,
+		"avg_regroups": 0.0,
+		"avg_rooms_cleared": 1.85,
+		"t_breach_avg": 107.181034482759,
+		"t_breach_rate": 0.966666666666667,
+		"t_clear_avg": 114.470689655172,
+		"t_clear_rate": 0.966666666666667,
+		"t_gate_avg": 99.0254237288136,
+		"t_gate_rate": 0.983333333333333
+	},
+	"preset": 2,
+	"seeds": 60,
+	"win_rate": 0.0333333333333333
+}

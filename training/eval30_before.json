@@ -1,0 +1,950 @@
+{
+	"avg_duration": 232.443333333333,
+	"avg_enemy_killed": 16.4666666666667,
+	"avg_enemy_surrendered": 0.0,
+	"avg_fitness": -127.218333333333,
+	"avg_swat_kia": 4.1,
+	"avg_swat_wia": 2.7,
+	"doctrine": "res://training/baseline_doctrine.tres",
+	"matches": [
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -183.74,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 105.6,
+				"t_clear": 105.9,
+				"t_gate": 99.5
+			},
+			"phase_times": {
+				"ABORT": 21.0666666666667,
+				"BREACH": 99.4666666666664,
+				"CLEAR": 113.066666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1000.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -108.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 3.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1001.0,
+			"swat_kia": 3.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -188.24,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 6.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"ABORT": 75.4666666666665,
+				"BREACH": 158.133333333334,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1002.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 19.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -126.23,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 3.0
+				},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 166.4,
+				"t_clear": 166.7,
+				"t_gate": 123.2
+			},
+			"phase_times": {
+				"BREACH": 160.000000000001,
+				"CLEAR": 73.3333333333332,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1003.0,
+			"swat_kia": 4.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -85.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 2.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 164.6,
+				"t_clear": 164.8,
+				"t_gate": 135.2
+			},
+			"phase_times": {
+				"BREACH": 158.400000000001,
+				"CLEAR": 75.1999999999998,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1004.0,
+			"swat_kia": 3.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 19.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -126.24,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 3.0,
+					"CLEAR": 1.0
+				},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 145.6,
+				"t_clear": 145.9,
+				"t_gate": 113.6
+			},
+			"phase_times": {
+				"BREACH": 139.466666666667,
+				"CLEAR": 94.1333333333331,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1005.0,
+			"swat_kia": 4.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 11.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -63.23,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"BREACH": 233.333333333338,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1006.0,
+			"swat_kia": 1.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 19.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -92.24,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 2.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 223.5,
+				"t_clear": 223.8,
+				"t_gate": 163.0
+			},
+			"phase_times": {
+				"BREACH": 217.333333333337,
+				"CLEAR": 16.2666666666667,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1007.0,
+			"swat_kia": 2.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 18.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -177.74,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 1.0,
+					"CLEAR": 5.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 3.0,
+				"t_breach": 104.3,
+				"t_clear": 104.6,
+				"t_gate": 91.5
+			},
+			"phase_times": {
+				"ABORT": 44.2666666666666,
+				"BREACH": 98.1333333333331,
+				"CLEAR": 91.1999999999998,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1008.0,
+			"swat_kia": 7.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 172.9,
+			"enemy_killed": 12.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -202.39,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 6.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"ABORT": 49.0666666666666,
+				"BREACH": 117.6,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1009.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 14.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -170.74,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"BREACH": 6.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": 173.6
+			},
+			"phase_times": {
+				"ABORT": 35.2,
+				"BREACH": 198.400000000003,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1010.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -163.23,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 154.2,
+				"t_clear": 154.4,
+				"t_gate": 139.2
+			},
+			"phase_times": {
+				"ABORT": 2.4,
+				"BREACH": 147.733333333334,
+				"CLEAR": 83.1999999999998,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1011.0,
+			"swat_kia": 6.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 14.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -119.73,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 2.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 114.2,
+				"t_clear": 114.4,
+				"t_gate": 101.4
+			},
+			"phase_times": {
+				"BREACH": 107.733333333333,
+				"CLEAR": 125.6,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1012.0,
+			"swat_kia": 3.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 12.0,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -108.5,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 3.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 141.6,
+				"t_clear": 141.9,
+				"t_gate": 129.1
+			},
+			"phase_times": {
+				"BREACH": 129.6,
+				"CLEAR": 98.1333333333331,
+				"INFILTRATE": 6.93333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1013.0,
+			"swat_kia": 3.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -67.73,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 209.4,
+				"t_clear": 209.6,
+				"t_gate": 182.4
+			},
+			"phase_times": {
+				"BREACH": 202.933333333337,
+				"CLEAR": 30.4,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1014.0,
+			"swat_kia": 0.0,
+			"swat_wia": 8.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 21.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -117.24,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 3.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 137.4,
+				"t_clear": 137.6,
+				"t_gate": 123.0
+			},
+			"phase_times": {
+				"BREACH": 131.2,
+				"CLEAR": 102.4,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1015.0,
+			"swat_kia": 4.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -90.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 2.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 196.8,
+				"t_clear": 197.1,
+				"t_gate": 182.4
+			},
+			"phase_times": {
+				"BREACH": 190.666666666669,
+				"CLEAR": 42.9333333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1016.0,
+			"swat_kia": 2.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 11.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -130.23,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"BREACH": 233.333333333338,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1017.0,
+			"swat_kia": 4.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 17.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -110.24,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 2.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 181.4,
+				"t_clear": 181.6,
+				"t_gate": 157.1
+			},
+			"phase_times": {
+				"BREACH": 175.200000000002,
+				"CLEAR": 58.3999999999999,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1018.0,
+			"swat_kia": 3.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -100.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 2.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 139.2,
+				"t_clear": 139.5,
+				"t_gate": 98.4
+			},
+			"phase_times": {
+				"BREACH": 133.066666666667,
+				"CLEAR": 100.533333333333,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1019.0,
+			"swat_kia": 3.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -169.73,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"BREACH": 2.0,
+					"CLEAR": 4.0
+				},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 162.7,
+				"t_clear": 163.0,
+				"t_gate": 140.0
+			},
+			"phase_times": {
+				"ABORT": 28.0,
+				"BREACH": 156.266666666668,
+				"CLEAR": 49.0666666666666,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1020.0,
+			"swat_kia": 6.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -99.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 2.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 192.3,
+				"t_clear": 192.6,
+				"t_gate": 173.1
+			},
+			"phase_times": {
+				"BREACH": 186.133333333336,
+				"CLEAR": 47.4666666666666,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1021.0,
+			"swat_kia": 3.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 5.9,
+			"duration": 240.0,
+			"enemy_killed": 23.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -90.25,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 2.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 64.6,
+				"t_clear": 64.8,
+				"t_gate": 57.6
+			},
+			"phase_times": {
+				"BREACH": 58.6666666666665,
+				"CLEAR": 175.200000000002,
+				"INFILTRATE": 0.8,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1022.0,
+			"swat_kia": 2.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -62.23,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 1.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 213.9,
+				"t_clear": 214.2,
+				"t_gate": 191.5
+			},
+			"phase_times": {
+				"BREACH": 207.46666666667,
+				"CLEAR": 25.8666666666667,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1023.0,
+			"swat_kia": 1.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -111.73,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 4.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": 105.1
+			},
+			"phase_times": {
+				"BREACH": 233.333333333338,
+				"INFILTRATE": 1.33333333333333,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1024.0,
+			"swat_kia": 4.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -96.24,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"CLEAR": 3.0
+				},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": 183.2,
+				"t_clear": 183.5,
+				"t_gate": 157.9
+			},
+			"phase_times": {
+				"BREACH": 177.066666666669,
+				"CLEAR": 56.5333333333332,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1025.0,
+			"swat_kia": 3.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 10.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -155.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 5.0
+				},
+				"peel_backs": 2.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1026.0,
+			"swat_kia": 5.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 13.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -188.24,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 6.0
+				},
+				"peel_backs": 1.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"ABORT": 126.4,
+				"BREACH": 107.2,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1027.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 80.4,
+			"enemy_killed": 7.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -200.26,
+			"metrics": {
+				"aborts": 1.0,
+				"kia_by_phase": {
+					"ABORT": 1.0,
+					"BREACH": 6.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 0.0,
+				"t_breach": -1.0,
+				"t_clear": -1.0,
+				"t_gate": -1.0
+			},
+			"phase_times": {
+				"ABORT": 17.8666666666667,
+				"BREACH": 56.2666666666665,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1028.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -108.74,
+			"metrics": {
+				"aborts": 0.0,
+				"kia_by_phase": {
+					"BREACH": 1.0,
+					"CLEAR": 3.0
+				},
+				"peel_backs": 0.0,
+				"rooms_cleared": 1.0,
+				"t_breach": 141.1,
+				"t_clear": 141.4,
+				"t_gate": 131.2
+			},
+			"phase_times": {
+				"BREACH": 134.933333333333,
+				"CLEAR": 98.6666666666664,
+				"INFILTRATE": 1.06666666666667,
+				"RECON": 5.1
+			},
+			"preset": 2.0,
+			"seed": 1029.0,
+			"swat_kia": 4.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		}
+	],
+	"metrics": {
+		"avg_aborts": 0.3,
+		"avg_gate_assaults": 0.0,
+		"avg_gate_fail": 0.0,
+		"avg_gate_success": 0.0,
+		"avg_kia_by_phase": {
+			"ABORT": 0.2,
+			"BREACH": 2.13333333333333,
+			"CLEAR": 1.7
+		},
+		"avg_peel_backs": 0.8,
+		"avg_regroups": 0.0,
+		"avg_rooms_cleared": 0.2,
+		"t_breach_avg": 157.1,
+		"t_breach_rate": 0.666666666666667,
+		"t_clear_avg": 157.365,
+		"t_clear_rate": 0.666666666666667,
+		"t_gate_avg": 134.954545454545,
+		"t_gate_rate": 0.733333333333333
+	},
+	"preset": 2,
+	"seeds": 30,
+	"win_rate": 0.0
+}

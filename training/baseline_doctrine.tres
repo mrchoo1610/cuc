@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SwatDoctrine" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/swat/swat_doctrine.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+w_stealth = 1.5
+w_risk = 1.0
+w_time = 0.3
+w_obj = 1.0
+bound_length = 8.5
+formation_spacing = 3.0
+aggression = 0.75
+suppress_bias = 0.5
+peel_threshold = 4.0
+abort_casualty_ratio = 0.75
+u_flash = 1.5
+u_frag = 1.5
+u_smoke = 1.6
+frag_min_targets_x2 = 4.0
+stealth_patience = 0.6
+prio_officer = 1.5
+prio_threat_ally = 2.0

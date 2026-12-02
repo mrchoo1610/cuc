@@ -1,0 +1,668 @@
+class_name Drills
+extends RefCounted
+## Phase 4 CQB & tactical drills:
+## - StackBreachDrill: Approach -> Stack -> Breach/Flash -> Enter (claim distinct sectors) -> Clear -> Done
+## - PeelBack check for overwhelmed fireteams
+
+class StackBreachDrill:
+	extends RefCounted
+
+	enum Phase { APPROACH, STACK, BREACH_FLASH, ENTER, CLEAR, DONE }
+
+	const STACK_WAIT_MAX := 3.5
+	const BREACH_WAIT := 1.05
+	const OPEN_WAIT := 0.35
+	const CLEAR_TIMEOUT := 10.0
+	const APPROACH_SPEED := 1.2 # >1: sprint even in contact (squad_bot MOVE_TO rule)
+	const APPROACH_SMOKE_MIN_DIST := 10.0
+	const APPROACH_MAX_SMOKES := 1
+	const FRAG_ENTRY_WAIT := 1.4 # frag in, wait for the blast, then enter
+
+	var room: RoomVolume = null
+	var door: Door = null
+	var door_b: Door = null
+	var phase: Phase = Phase.APPROACH
+	var phase_time := 0.0
+	var _entry_outside := Vector3.ZERO
+	var _entry_inside := Vector3.ZERO
+	var _entry_normal := Vector3.FORWARD
+	var _entry_outside_b := Vector3.ZERO
+	var _entry_normal_b := Vector3.FORWARD
+	var _nav_map := RID()
+	var _proj_parent: Node = null
+	var _bm: Node = null
+	var _vfx_parent: Node = null
+	var _coord: SquadCoordinator = null
+	var _breached_or_opened := false
+	var _flashed := false
+	var _sectors: Array[Vector3] = []
+	var approach_timeout := 14.0
+	var _approach_smoked := false
+	## Commander sets this when the camp is in combat: "frag and clear" instead of flash only.
+	var frag_entry := false
+	var _fragged := false
+	var _frag_wait := 0.0
+
+
+	func setup(
+		p_room: RoomVolume,
+		p_door: Door,
+		nav_map: RID,
+		proj_parent: Node,
+		bm: Node,
+		vfx_parent: Node,
+		coord: SquadCoordinator,
+		team_pos: Vector3,
+		all_doors: Array[Door] = []
+	) -> void:
+		room = p_room
+		door = p_door
+		door_b = null
+		for d in all_doors:
+			if d != null and is_instance_valid(d) and d != door:
+				door_b = d
+				break
+		_nav_map = nav_map
+		_proj_parent = proj_parent
+		_bm = bm
+		_vfx_parent = vfx_parent
+		_coord = coord
+		phase = Phase.APPROACH
+		phase_time = 0.0
+		_breached_or_opened = false
+		_flashed = false
+
+		var room_center := room.bounds.get_center()
+		room_center.y = 0.0
+		if door != null and is_instance_valid(door):
+			var d_pos := door.door_pos
+			d_pos.y = 0.0
+			# Pick the side of door_normal that is OUTSIDE the room
+			var p_plus := d_pos + door.door_normal * 1.35
+			var p_minus := d_pos - door.door_normal * 1.35
+			if room.contains_point(Vector3(p_plus.x, 1.0, p_plus.z)) and not room.contains_point(Vector3(p_minus.x, 1.0, p_minus.z)):
+				_entry_outside = p_minus
+				_entry_inside = p_plus
+				_entry_normal = -door.door_normal
+			else:
+				_entry_outside = p_plus
+				_entry_inside = p_minus
+				_entry_normal = door.door_normal
+		elif not room.entry_points.is_empty():
+			var best_pt := room.entry_points[0]
+			var best_d := INF
+			for ep in room.entry_points:
+				if not room.contains_point(Vector3(ep.x, 1.0, ep.z)):
+					var d := team_pos.distance_to(ep)
+					if d < best_d:
+						best_d = d
+						best_pt = ep
+			_entry_outside = Vector3(best_pt.x, 0.0, best_pt.z)
+			_entry_normal = (_entry_outside - room_center).normalized()
+			if _entry_normal.length_squared() < 0.01:
+				_entry_normal = Vector3.FORWARD
+			_entry_inside = room_center
+		else:
+			_entry_outside = room_center + Vector3(0.0, 0.0, 3.0)
+			_entry_inside = room_center
+			_entry_normal = Vector3.BACK
+
+		_sectors = _compute_room_sectors(room.bounds)
+		approach_timeout = maxf(14.0, Vector2(team_pos.x - _entry_outside.x, team_pos.z - _entry_outside.z).length() / 2.2 + 6.0)
+		_approach_smoked = false
+		_fragged = false
+		_frag_wait = 0.0
+		if door_b != null:
+			var db_pos := door_b.door_pos
+			db_pos.y = 0.0
+			var pb_plus := db_pos + door_b.door_normal * 1.35
+			var pb_minus := db_pos - door_b.door_normal * 1.35
+			if room.contains_point(Vector3(pb_plus.x, 1.0, pb_plus.z)) and not room.contains_point(Vector3(pb_minus.x, 1.0, pb_minus.z)):
+				_entry_outside_b = pb_minus
+				_entry_normal_b = -door_b.door_normal
+			else:
+				_entry_outside_b = pb_plus
+				_entry_normal_b = door_b.door_normal
+
+
+	func _compute_room_sectors(bb: AABB) -> Array[Vector3]:
+		var inset := 1.15
+		var x0 := bb.position.x + inset
+		var x1 := bb.position.x + bb.size.x - inset
+		var z0 := bb.position.z + inset
+		var z1 := bb.position.z + bb.size.z - inset
+		if x1 < x0:
+			var mx := bb.get_center().x
+			x0 = mx
+			x1 = mx
+		if z1 < z0:
+			var mz := bb.get_center().z
+			z0 = mz
+			z1 = mz
+		var pts: Array[Vector3] = [
+			Vector3(x0, 0.0, z0),
+			Vector3(x1, 0.0, z0),
+			Vector3(x1, 0.0, z1),
+			Vector3(x0, 0.0, z1),
+		]
+		# Order sectors so bots fan out (button-hook / cross) from entry
+		pts.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+			return a.distance_to(_entry_inside) < b.distance_to(_entry_inside)
+		)
+		return pts
+
+
+	func _snap(p: Vector3) -> Vector3:
+		if _nav_map.is_valid():
+			return NavigationServer3D.map_get_closest_point(_nav_map, p)
+		return p
+
+
+	func tick(delta: float, members: Array[SquadBot], enemy_bots: Array) -> void:
+		if phase == Phase.DONE or members.is_empty():
+			phase = Phase.DONE
+			return
+		phase_time += delta
+		var center := room.bounds.get_center()
+		center.y = 0.0
+
+		var dual := door_b != null and is_instance_valid(door_b) and members.size() >= 3
+		match phase:
+			Phase.APPROACH:
+				if not _approach_smoked:
+					_approach_smoked = true
+					_smoke_cover(members)
+				if dual:
+					var split := members.size() / 2
+					var sa := Formation.get_slots(Formation.Type.FILE, _snap(_entry_outside), -_entry_normal, split, 1.6)
+					var sb := Formation.get_slots(Formation.Type.FILE, _snap(_entry_outside_b), -_entry_normal_b, members.size() - split, 1.6)
+					for i in split:
+						members[i].set_task(SquadBot.TaskKind.MOVE_TO, _snap(sa[i]), null, center, APPROACH_SPEED)
+					for j in range(split, members.size()):
+						members[j].set_task(SquadBot.TaskKind.MOVE_TO, _snap(sb[j - split]), null, center, APPROACH_SPEED)
+				else:
+					var slots := Formation.get_slots(Formation.Type.FILE, _snap(_entry_outside), -_entry_normal, members.size(), 1.8)
+					for i in members.size():
+						members[i].set_task(SquadBot.TaskKind.MOVE_TO, _snap(slots[i]), null, center, APPROACH_SPEED)
+				if members[0].global_position.distance_to(_entry_outside) <= 4.0 or phase_time >= approach_timeout:
+					phase = Phase.STACK
+					phase_time = 0.0
+
+			Phase.STACK:
+				var all_close := true
+				if dual:
+					var split := members.size() / 2
+					var sa := Formation.get_slots(Formation.Type.STACK_LEFT, _snap(_entry_outside), -_entry_normal, split, 1.5)
+					var sb := Formation.get_slots(Formation.Type.STACK_RIGHT, _snap(_entry_outside_b), -_entry_normal_b, members.size() - split, 1.5)
+					for i in split:
+						var sp := _snap(sa[i])
+						members[i].set_task(SquadBot.TaskKind.MOVE_TO, sp, null, center, 0.85)
+						if members[i].global_position.distance_to(sp) > 2.0:
+							all_close = false
+					for j in range(split, members.size()):
+						var sp2 := _snap(sb[j - split])
+						members[j].set_task(SquadBot.TaskKind.MOVE_TO, sp2, null, center, 0.85)
+						if members[j].global_position.distance_to(sp2) > 2.0:
+							all_close = false
+				else:
+					var stack_slots := Formation.get_slots(Formation.Type.STACK_LEFT, _snap(_entry_outside), -_entry_normal, members.size(), 1.6)
+					for i in members.size():
+						var sp := _snap(stack_slots[i])
+						members[i].set_task(SquadBot.TaskKind.MOVE_TO, sp, null, center, 0.85)
+						if members[i].global_position.distance_to(sp) > 2.0:
+							all_close = false
+				if all_close or phase_time >= STACK_WAIT_MAX:
+					phase = Phase.BREACH_FLASH
+					phase_time = 0.0
+
+			Phase.BREACH_FLASH:
+				for i in members.size():
+					members[i].set_task(SquadBot.TaskKind.HOLD, members[i].global_position, null, center, 0.0)
+				if not _breached_or_opened:
+					_breached_or_opened = true
+					for d_cur in [door, door_b]:
+						if d_cur != null and is_instance_valid(d_cur) and d_cur.is_closed():
+							var breacher := _find_role(members, SquadBot.Role.BREACHER)
+							if breacher != null and breacher.breach_charges_left > 0 and _proj_parent != null:
+								SwatSkills.execute(SwatSkills.SkillId.BREACH_CHARGE, {
+									"bot": breacher,
+									"door": d_cur,
+									"target_pos": d_cur.door_pos,
+									"projectile_parent": _proj_parent,
+									"battle_manager": _bm,
+									"vfx_parent": _vfx_parent,
+								})
+							else:
+								d_cur.open()
+				if not _flashed and _proj_parent != null:
+					_flashed = true
+					var flasher := _find_flasher(members)
+					if flasher != null:
+						SwatSkills.execute(SwatSkills.SkillId.FLASHBANG, {
+							"bot": flasher,
+							"target_pos": center,
+							"projectile_parent": _proj_parent,
+							"battle_manager": _bm,
+							"vfx_parent": _vfx_parent,
+						})
+				var wait_t := BREACH_WAIT if (door != null and door.is_closed()) else OPEN_WAIT
+				if phase_time >= wait_t:
+					for d_cur in [door, door_b]:
+						if d_cur != null and is_instance_valid(d_cur) and d_cur.is_closed():
+							d_cur.open()
+					if frag_entry and not _fragged:
+						_fragged = true
+						if _throw_room_frag(members, center):
+							_frag_wait = FRAG_ENTRY_WAIT
+					if _frag_wait > 0.0:
+						_frag_wait -= delta
+					else:
+						phase = Phase.ENTER
+						phase_time = 0.0
+
+			Phase.ENTER:
+				for i in members.size():
+					var bot := members[i]
+					var sec_idx := i % _sectors.size()
+					if _coord != null:
+						var claimed := _coord.claim_sector(bot, room.room_id, sec_idx, _sectors.size())
+						if claimed >= 0:
+							sec_idx = claimed
+					var sec_pos := _snap(_sectors[sec_idx])
+					bot.set_task(SquadBot.TaskKind.MOVE_TO, sec_pos, null, center, 1.0)
+				if phase_time >= 1.8:
+					phase = Phase.CLEAR
+					phase_time = 0.0
+
+			Phase.CLEAR:
+				for i in members.size():
+					var bot := members[i]
+					var sec_idx := i % _sectors.size()
+					if _coord != null:
+						var claimed := _coord.get_sector_claim(bot, room.room_id)
+						if claimed >= 0:
+							sec_idx = claimed
+					var sec_pos := _snap(_sectors[sec_idx])
+					bot.set_task(SquadBot.TaskKind.HOLD, sec_pos, null, center, 0.9)
+
+				var enemies_in_room := 0
+				for e in enemy_bots:
+					if is_instance_valid(e) and e.has_method("is_alive") and e.is_alive() and not bool(e.get("surrendered")):
+						var ep: Vector3 = (e as Node3D).global_position
+						if room.contains_point(Vector3(ep.x, 1.0, ep.z)):
+							enemies_in_room += 1
+				if (enemies_in_room == 0 and phase_time >= 1.2) or phase_time >= CLEAR_TIMEOUT:
+					phase = Phase.DONE
+					if _coord != null:
+						_coord.release_room_claims(room.room_id)
+
+
+	## Frag into the room centre by the member with a frag closest to the entry (SwatSkills checks range and friendly exposure).
+	func _throw_room_frag(members: Array[SquadBot], center: Vector3) -> bool:
+		if _proj_parent == null:
+			return false
+		var cands: Array[SquadBot] = []
+		for m in members:
+			if m.frags_left > 0:
+				cands.append(m)
+		cands.sort_custom(func(a: SquadBot, b: SquadBot) -> bool:
+			return a.global_position.distance_to(_entry_outside) < b.global_position.distance_to(_entry_outside))
+		for m in cands:
+			if SwatSkills.execute(SwatSkills.SkillId.FRAG, {
+				"bot": m,
+				"target_pos": center,
+				"projectile_parent": _proj_parent,
+				"battle_manager": _bm,
+				"vfx_parent": _vfx_parent,
+			}):
+				return true
+		return false
+
+
+	## Up to APPROACH_MAX_SMOKES smokes (distinct throwers / threats) between the team and the threats when the dash to the door is long.
+	## Returns the number of smokes thrown.
+	func _smoke_cover(members: Array[SquadBot]) -> int:
+		if _proj_parent == null or members.is_empty():
+			return 0
+		var c := Vector3.ZERO
+		for m in members:
+			c += m.global_position
+		c /= float(members.size())
+		if Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length() < APPROACH_SMOKE_MIN_DIST:
+			return 0
+		var mid := c.lerp(_entry_outside, 0.5)
+		var thrown := 0
+		var used_threats: Array[Vector3] = []
+		for m in members:
+			if thrown >= APPROACH_MAX_SMOKES:
+				break
+			if m.smokes_left <= 0 or not m.has_intel():
+				continue
+			var threat := m.get_threat_pos()
+			var dup := false
+			for t in used_threats:
+				if Vector2(t.x - threat.x, t.z - threat.z).length() < 6.0:
+					dup = true
+					break
+			if dup:
+				continue
+			if SwatSkills.execute(SwatSkills.SkillId.SMOKE, {
+				"bot": m,
+				"target_pos": mid.lerp(threat, 0.35),
+				"projectile_parent": _proj_parent,
+				"battle_manager": _bm,
+				"vfx_parent": _vfx_parent,
+			}):
+				thrown += 1
+				used_threats.append(threat)
+		return thrown
+
+
+	static func _find_role(members: Array[SquadBot], r: int) -> SquadBot:
+		for m in members:
+			if m.role == r:
+				return m
+		return members[0] if not members.is_empty() else null
+
+
+	static func _find_flasher(members: Array[SquadBot]) -> SquadBot:
+		for m in members:
+			if m.flashbangs_left > 0:
+				return m
+		return null
+
+
+## Gate assault (commander BREACH phase): support element sets a cross-fire on the gate, smoke screens the gate mouth,
+## the assault element rushes to a foothold inside the fence while the support overwatches, then the support follows.
+## Tasks are handed out directly; the owning FireteamLeaders are in Mode.DRILL (external control) while this runs.
+## All timings are [Unverified] starting values.
+class GateAssaultDrill:
+	extends RefCounted
+
+	enum Phase { SET_SUPPORT, SMOKE, RUSH, FOOTHOLD, DONE, FAILED }
+
+	const STAGE_OUT := 8.0 # assault staging point: this far outside the gate
+	const SUPPORT_OUT := 11.0 # support spots: this far outside ...
+	const SUPPORT_SIDE := 7.0 # ... and this far to each side of the gate axis
+	const SET_TIMEOUT := 9.0
+	const SMOKE_WAIT := 1.6
+	const RUSH_TIMEOUT := 8.0
+	const RUSH_SPEED := 1.25
+	const FOOTHOLD_HOLD := 3.0
+	const FOOTHOLD_MIN_IN := 2.5 # a foothold is at least this far inside the gate line
+	const FOOTHOLD_MAX_IN := 14.0
+	const COVER_SNAP := 5.0
+
+	var phase: Phase = Phase.SET_SUPPORT
+	var phase_time := 0.0
+	var total_time := 0.0
+	var gate_pos := Vector3.ZERO
+	var inward := Vector3.FORWARD
+	var along := Vector3.RIGHT
+	var assault: Array[SquadBot] = []
+	var support: Array[SquadBot] = []
+	var fail_reason := ""
+	var smokes_thrown := 0
+	var losses := 0
+	var _start_alive := 0
+	var _nav_map := RID()
+	var _covers: Array = []
+	var _camp_rect := Rect2()
+	var _proj_parent: Node = null
+	var _bm: Node = null
+	var _vfx_parent: Node = null
+	var _foothold: Array = [] # [{pos, cover}] one per assault member
+	var _support_spots: Array = []
+	var _smoked := false
+
+
+	func setup(gate: Dictionary, p_assault: Array[SquadBot], p_support: Array[SquadBot], camp: EnemyCamp, nav_map: RID, proj_parent: Node, bm: Node, vfx_parent: Node) -> void:
+		gate_pos = gate.get("pos", Vector3.ZERO)
+		gate_pos.y = 0.0
+		inward = gate.get("inward", Vector3.FORWARD)
+		along = gate.get("along", Vector3.RIGHT)
+		assault = p_assault.duplicate()
+		support = p_support.duplicate()
+		_nav_map = nav_map
+		_proj_parent = proj_parent
+		_bm = bm
+		_vfx_parent = vfx_parent
+		if camp != null:
+			_covers = camp.get_cover_points()
+			var bb := camp.get_camp_bounds()
+			_camp_rect = Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z)
+		_start_alive = _alive(assault).size() + _alive(support).size()
+		phase = Phase.SET_SUPPORT
+		phase_time = 0.0
+		total_time = 0.0
+		_smoked = false
+		_support_spots.clear()
+		for i in support.size():
+			var side := -1.0 if i % 2 == 0 else 1.0
+			var rank := float(i / 2)
+			var p := gate_pos - inward * (SUPPORT_OUT + rank * 2.0) + along * side * SUPPORT_SIDE
+			_support_spots.append(_cover_near(_snap(p), null))
+		_foothold = _pick_footholds(assault.size())
+
+
+	func is_finished() -> bool:
+		return phase == Phase.DONE or phase == Phase.FAILED
+
+
+	func staging_pos() -> Vector3:
+		return _snap(gate_pos - inward * STAGE_OUT)
+
+
+	func tick(delta: float) -> void:
+		if is_finished():
+			return
+		phase_time += delta
+		total_time += delta
+		var a_alive := _alive(assault)
+		var s_alive := _alive(support)
+		losses = _start_alive - a_alive.size() - s_alive.size()
+		if a_alive.is_empty():
+			if s_alive.size() >= 2:
+				# the support becomes the assault element
+				var half := (s_alive.size() + 1) / 2
+				assault.clear()
+				support.clear()
+				for i in s_alive.size():
+					if i < half:
+						assault.append(s_alive[i])
+					else:
+						support.append(s_alive[i])
+				_foothold = _pick_footholds(assault.size())
+				_support_spots.clear()
+				return
+			_fail("assault element lost")
+			return
+		var face_in := inward
+		match phase:
+			Phase.SET_SUPPORT:
+				_task_support(s_alive, face_in)
+				var stage := staging_pos()
+				for i in a_alive.size():
+					var off := along * (float(i) - float(a_alive.size() - 1) * 0.5) * 1.6
+					var spot: Dictionary = _cover_near(_snap(stage + off), null)
+					var b := a_alive[i]
+					b.set_task(SquadBot.TaskKind.BOUND, spot["pos"], spot["cover"], face_in, 1.0)
+				var ready := _all_near(a_alive, stage, 6.0) and _support_ready(s_alive)
+				if ready or phase_time >= SET_TIMEOUT:
+					_set_phase(Phase.SMOKE)
+			Phase.SMOKE:
+				_task_support(s_alive, face_in)
+				if not _smoked:
+					_smoked = true
+					var throwers: Array[SquadBot] = []
+					throwers.append_array(a_alive)
+					throwers.append_array(s_alive)
+					_throw_smoke_screen(throwers)
+				if phase_time >= (SMOKE_WAIT if smokes_thrown > 0 else 0.2):
+					_set_phase(Phase.RUSH)
+			Phase.RUSH:
+				_task_support(s_alive, face_in)
+				var arrived := 0
+				for i in a_alive.size():
+					var fh: Dictionary = _foothold[i % _foothold.size()]
+					a_alive[i].set_task(SquadBot.TaskKind.MOVE_TO, fh["pos"], null, face_in, RUSH_SPEED)
+					if _flat(a_alive[i].global_position, fh["pos"]) <= 2.5 or _inside(a_alive[i].global_position, FOOTHOLD_MIN_IN):
+						arrived += 1
+				if arrived * 2 >= a_alive.size():
+					_set_phase(Phase.FOOTHOLD)
+				elif phase_time >= RUSH_TIMEOUT:
+					if arrived > 0:
+						_set_phase(Phase.FOOTHOLD)
+					else:
+						_fail("rush timed out")
+			Phase.FOOTHOLD:
+				for i in a_alive.size():
+					var fh: Dictionary = _foothold[i % _foothold.size()]
+					a_alive[i].set_task(SquadBot.TaskKind.HOLD, fh["pos"], fh["cover"], face_in, 1.0)
+				# support moves up through the gate behind the foothold
+				var in_pt := _snap(gate_pos + inward * 2.5)
+				for i in s_alive.size():
+					var off := along * (float(i) - float(s_alive.size() - 1) * 0.5) * 1.6
+					s_alive[i].set_task(SquadBot.TaskKind.MOVE_TO, _snap(in_pt + off), null, face_in, RUSH_SPEED)
+				if phase_time >= FOOTHOLD_HOLD:
+					_set_phase(Phase.DONE)
+
+
+	func _task_support(s_alive: Array[SquadBot], face_in: Vector3) -> void:
+		for i in s_alive.size():
+			var spot: Dictionary = _support_spots[i % _support_spots.size()] if not _support_spots.is_empty() else {"pos": s_alive[i].global_position, "cover": null}
+			var spot_pos: Vector3 = spot["pos"]
+			var face: Vector3 = gate_pos + inward * 6.0 - spot_pos
+			face.y = 0.0
+			face = face.normalized() if face.length_squared() > 0.01 else face_in
+			var b := s_alive[i]
+			if _flat(b.global_position, spot["pos"]) > 2.0 and not b.task_arrived():
+				b.set_task(SquadBot.TaskKind.BOUND, spot["pos"], spot["cover"], face, 1.0)
+			else:
+				b.set_task(SquadBot.TaskKind.OVERWATCH, spot["pos"], spot["cover"], face, 1.0)
+
+
+	func _support_ready(s_alive: Array[SquadBot]) -> bool:
+		if _support_spots.is_empty():
+			return true
+		for i in s_alive.size():
+			var spot: Dictionary = _support_spots[i % _support_spots.size()]
+			if _flat(s_alive[i].global_position, spot["pos"]) > 3.0:
+				return false
+		return true
+
+
+	## Two smokes inside the gate mouth (left / right of the axis): they cut the interior's view onto the gate.
+	func _throw_smoke_screen(throwers: Array[SquadBot]) -> void:
+		if _proj_parent == null:
+			return
+		var targets: Array[Vector3] = [gate_pos + inward * 4.0 - along * 3.0, gate_pos + inward * 4.0 + along * 3.0]
+		var used := {}
+		for t in targets:
+			for b in throwers:
+				if used.has(b) or b.smokes_left <= 0:
+					continue
+				if SwatSkills.execute(SwatSkills.SkillId.SMOKE, {
+					"bot": b,
+					"target_pos": t,
+					"projectile_parent": _proj_parent,
+					"battle_manager": _bm,
+					"vfx_parent": _vfx_parent,
+				}):
+					used[b] = true
+					smokes_thrown += 1
+					break
+
+
+	func _pick_footholds(n: int) -> Array:
+		var cands: Array = []
+		for raw in _covers:
+			var cp := raw as CoverPoint
+			if cp == null or not is_instance_valid(cp):
+				continue
+			var rel := cp.global_position - gate_pos
+			rel.y = 0.0
+			var depth := rel.dot(inward)
+			if depth < FOOTHOLD_MIN_IN or depth > FOOTHOLD_MAX_IN:
+				continue
+			var lateral := absf(rel.dot(along))
+			if lateral > 10.0:
+				continue
+			cands.append([depth * 0.6 + lateral, cp])
+		cands.sort_custom(func(x, y): return x[0] < y[0])
+		var out: Array = []
+		for c in cands:
+			if out.size() >= maxi(1, n):
+				break
+			out.append({"pos": (c[1] as CoverPoint).global_position, "cover": c[1]})
+		var k := 0
+		while out.size() < maxi(1, n):
+			var side := -1.0 if k % 2 == 0 else 1.0
+			out.append({"pos": _snap(gate_pos + inward * 5.0 + along * side * (1.5 + float(k / 2) * 1.5)), "cover": null})
+			k += 1
+		return out
+
+
+	func _cover_near(p: Vector3, exclude: CoverPoint) -> Dictionary:
+		var best: CoverPoint = null
+		var best_d := COVER_SNAP
+		for raw in _covers:
+			var cp := raw as CoverPoint
+			if cp == null or cp == exclude or not is_instance_valid(cp):
+				continue
+			var d := _flat(cp.global_position, p)
+			if d < best_d:
+				best_d = d
+				best = cp
+		return {"pos": best.global_position if best != null else p, "cover": best}
+
+
+	func _inside(p: Vector3, depth: float) -> bool:
+		var rel := p - gate_pos
+		rel.y = 0.0
+		return rel.dot(inward) >= depth
+
+
+	func _all_near(bots: Array[SquadBot], p: Vector3, r: float) -> bool:
+		for b in bots:
+			if _flat(b.global_position, p) > r:
+				return false
+		return true
+
+
+	func _set_phase(p: Phase) -> void:
+		phase = p
+		phase_time = 0.0
+
+
+	func _fail(reason: String) -> void:
+		fail_reason = reason
+		phase = Phase.FAILED
+
+
+	func _snap(p: Vector3) -> Vector3:
+		if _nav_map.is_valid():
+			return NavigationServer3D.map_get_closest_point(_nav_map, p)
+		return p
+
+
+	static func _flat(a: Vector3, b: Vector3) -> float:
+		return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+	static func _alive(bots: Array[SquadBot]) -> Array[SquadBot]:
+		var out: Array[SquadBot] = []
+		for b in bots:
+			if is_instance_valid(b) and b.is_alive():
+				out.append(b)
+		return out
+
+
+static func should_peel_back(members: Array[SquadBot], peel_threshold: int = 5) -> bool:
+	var seen := {}
+	for m in members:
+		if is_instance_valid(m) and m.is_alive() and bool(m.get("_has_visual_los")):
+			var tgt = m.get("_target_enemy")
+			if tgt != null and is_instance_valid(tgt):
+				seen[tgt.get_instance_id()] = true
+	return seen.size() >= peel_threshold
