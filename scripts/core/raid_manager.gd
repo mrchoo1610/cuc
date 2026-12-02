@@ -47,6 +47,10 @@ static var use_fireteams := true
 ## Phase 4: RaidCommander (RECON/INFILTRATE/BREACH/CLEAR/CONSOLIDATE, RaidPlanner, IntelMap, Skills, Stack & Breach).
 static var use_commander := true
 static var active_doctrine: SwatDoctrine = null
+## Doctrine used when nobody set active_doctrine (run_campaign.bat / editor / tests), so live play matches the evals.
+## Override from the command line: run_campaign.bat -- --doctrine=res://training/<file>.tres
+const DEFAULT_DOCTRINE_PATH := "res://training/baseline_doctrine.tres"
+static var doctrine_source := ""
 const FIRETEAM_TICK := 0.25 # leader tick period (4 Hz)
 const FIRETEAM_WAYPOINT_GAP := 6.0
 const FIRETEAM_NAMES: Array[String] = ["Red", "Blue"]
@@ -97,6 +101,7 @@ var camp_neutralized := false
 
 
 func _ready() -> void:
+	_resolve_doctrine()
 	_prev_physics_hz = Engine.physics_ticks_per_second
 	if raid_physics_hz > 0:
 		Engine.physics_ticks_per_second = raid_physics_hz
@@ -876,6 +881,25 @@ func _process(delta: float) -> void:
 # =================================================================================================
 # HUD
 # =================================================================================================
+## Keeps a doctrine set by the caller (run_scenario / tests); otherwise loads --doctrine=<path> or DEFAULT_DOCTRINE_PATH.
+func _resolve_doctrine() -> void:
+	if active_doctrine != null:
+		doctrine_source = active_doctrine.resource_path if not active_doctrine.resource_path.is_empty() else "(set by caller)"
+		return
+	var path := DEFAULT_DOCTRINE_PATH
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--doctrine="):
+			path = a.substr(11)
+	var res: Resource = ResourceLoader.load(path) if ResourceLoader.exists(path) else null
+	if res is SwatDoctrine:
+		active_doctrine = res as SwatDoctrine
+		doctrine_source = path
+	else:
+		push_warning("RaidManager: doctrine '%s' not found or not a SwatDoctrine; using code defaults" % path)
+		doctrine_source = "code defaults (failed: %s)" % path
+	print("RaidManager: doctrine = %s" % doctrine_source)
+
+
 func _log(msg: String) -> void:
 	event_logged.emit(msg)
 	if _hud:
@@ -912,6 +936,7 @@ func _refresh_hud() -> void:
 		parts.append("%s %d" % [g, int(groups.get(g, 0))])
 	var lines: Array[String] = []
 	lines.append("CAMP RAID - %s   [seed %d]   %s" % [_cfg.preset_name, _cfg.seed, _cfg.time_of_day])
+	lines.append("Doctrine: %s" % doctrine_source.get_file() if doctrine_source.begins_with("res://") else "Doctrine: %s" % doctrine_source)
 	lines.append("Enemies planned: %d  (%s)" % [_camp.get_enemy_spawns().size(), ", ".join(parts)])
 	lines.append("Cover: %d   Rooms: %d   Gates: %d   Insertions: %d   Overwatch: %d" % [
 		_camp.get_cover_points().size(), _camp.get_rooms().size(), _camp.get_gates().size(),

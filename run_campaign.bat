@@ -2,6 +2,8 @@
 REM Quick launch: Camp Raid campaign (SWAT RaidCommander) in a window.
 REM Usage: run_campaign.bat                  (double-click also works)
 REM Override Godot path: set GODOT=C:\path\to\Godot_console.exe
+REM Doctrine: res://training/baseline_doctrine.tres by default (same as the evals);
+REM   other file: run_campaign.bat -- --doctrine=res://training/best_doctrine.tres
 REM In game: 1-4 preset, Space start live, R reseed, T overlay, V vision, H roofs, G alert, Tab demo range.
 
 setlocal
