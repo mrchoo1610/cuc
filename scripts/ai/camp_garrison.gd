@@ -22,7 +22,13 @@ const ALERT_WAKE_MIN := 5.0
 const ALERT_WAKE_MAX := 10.0
 const COMBAT_WAKE_MAX := 2.0
 const BROADCAST_PERIOD := 2.0
-const BROADCAST_JITTER := 3.0
+const BROADCAST_JITTER := 3.0 # base error (m) of a radio relay
+const BROADCAST_AGE_ERR := 1.0 # extra error (m) per second since the contact was seen
+const BROADCAST_MAX_ERR := 12.0
+const CONTACT_TTL := 15.0 # s: an older contact report is no longer relayed
+## Only these groups (plus officers) are on the camp radio net; everyone else relies on the 28 m squad shout
+## (SquadBot._broadcast_squad_intel) and searching around last_stimulus_pos.
+const RADIO_NET_GROUPS := ["hq", "tower"]
 const INVESTIGATE_COOLDOWN := 10.0
 const WIDE_VISION_TIME := 10.0
 const POSTED_GROUPS := ["tower", "gate", "hq"]
@@ -56,7 +62,8 @@ var _last_invest_time := -999.0
 var _last_invest_pos := Vector3.ZERO
 var _raise_t: Dictionary = {}
 var _last_broadcast := -999.0
-var _known_swat: Node = null
+var _contact_pos := Vector3.ZERO # snapshot of the last SWAT position a garrison bot actually saw
+var _contact_time := -999.0
 var _officers: Array = []
 var _rally_hq := Vector3.ZERO
 var _has_hq_rally := false
@@ -116,9 +123,10 @@ func report_stimulus(kind: int, pos: Vector3, reporter = null, source = null) ->
 
 ## Starts the radio count for "a bot saw a SWAT". COMBAT only if the reporter is still a combatant RADIO_DELAY later.
 func report_contact(reporter, enemy) -> void:
-	if enemy != null and is_instance_valid(enemy):
-		_known_swat = enemy
 	var epos: Vector3 = (enemy as Node3D).global_position if enemy != null and is_instance_valid(enemy) else last_stimulus_pos
+	if enemy != null and is_instance_valid(enemy):
+		_contact_pos = epos
+		_contact_time = _time
 	if level == Level.COMBAT:
 		last_stimulus_pos = epos
 		has_stimulus = true
@@ -384,32 +392,28 @@ func _stand_down() -> void:
 			b.set_duty("post", h[0], h[1])
 
 
-## Sends the nearest known SWAT position (+-3 m) to every awake bot that has no intel (1 per BROADCAST_PERIOD).
+## Relays the last seen SWAT position to the camp radio net (RADIO_NET_GROUPS + officers) without intel,
+## 1 per BROADCAST_PERIOD. Error grows with the age of the report; reports older than CONTACT_TTL are dropped.
+## No live / omniscient positions: only what a garrison bot saw (report_contact snapshot).
 func _combat_broadcast() -> void:
 	if _time - _last_broadcast < BROADCAST_PERIOD:
 		return
 	_last_broadcast = _time
-	var pos := _known_swat_pos()
+	var age := _time - _contact_time
+	if age > CONTACT_TTL:
+		return
+	var err := minf(BROADCAST_JITTER + BROADCAST_AGE_ERR * age, BROADCAST_MAX_ERR)
 	for raw in bots:
 		var b := raw as SquadBot
 		if not is_instance_valid(b) or not b.is_combatant() or b.dormant or b.routing or b.has_intel():
 			continue
-		b.receive_garrison_intel(pos + Vector3(randf_range(-BROADCAST_JITTER, BROADCAST_JITTER), 0.0, randf_range(-BROADCAST_JITTER, BROADCAST_JITTER)))
+		if not is_on_radio_net(b):
+			continue
+		b.receive_garrison_intel(_contact_pos + Vector3(randf_range(-err, err), 0.0, randf_range(-err, err)))
 
 
-func _known_swat_pos() -> Vector3:
-	if _known_swat != null and is_instance_valid(_known_swat) and _known_swat.is_combatant():
-		return (_known_swat as Node3D).global_position
-	var best: Node3D = null
-	var best_d := INF
-	for node in SquadBot.get_all_bots(get_tree()):
-		var s := node as SquadBot
-		if s.team == 0 and s.is_alive():
-			var d := s.global_position.distance_squared_to(last_stimulus_pos)
-			if d < best_d:
-				best_d = d
-				best = s
-	return best.global_position if best != null else last_stimulus_pos
+func is_on_radio_net(b: SquadBot) -> bool:
+	return RADIO_NET_GROUPS.has(_group_of(b)) or _officers.has(b)
 
 
 ## SUSPICIOUS-grade response: the 2 nearest awake bots (no towers; at ALERT+ only bots without a post) go and look.

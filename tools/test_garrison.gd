@@ -73,6 +73,8 @@ func _run() -> void:
 	await _test_patrol_missing()
 	print("== 6b. body seen first")
 	await _test_body_seen()
+	print("== 6c. radio net (no camp-wide intel)")
+	await _test_radio_net()
 	print("== 7. surrender")
 	await _test_surrender()
 	print("== 8. regression (no garrison)")
@@ -579,6 +581,41 @@ func _test_patrol_missing() -> void:
 			found = true
 	_ok(found, "patrol: no PATROL_MISSING reason in %s" % str(reasons))
 	print("    reasons: %s" % str(reasons))
+
+
+## COMBAT relays the seen SWAT position only to the radio net (hq / tower / officers); patrols and gate posts that saw
+## nothing and are > 28 m (squad shout) from the reporter get no intel. Contacts older than CONTACT_TTL are not relayed.
+func _test_radio_net() -> void:
+	await _fresh(992, true)
+	_park_swat_far()
+	var g := _mgr.garrison
+	var swat := _swats()[0] as SquadBot
+	var reporter: SquadBot = null
+	for e in _enemies():
+		var b := e as SquadBot
+		if b.is_combatant() and not b.dormant and g.is_on_radio_net(b) == false and String(b.get_meta("group", "")) != "barrack":
+			reporter = b
+			break
+	_ok(reporter != null, "radio: no awake off-net reporter")
+	if reporter == null:
+		return
+	g.report_contact(reporter, swat)
+	await _seconds(4.0)
+	_ok(g.level == CampGarrison.Level.COMBAT, "radio: level %s, want COMBAT" % g.level_name())
+	var on_net_intel := 0
+	var leaked := 0
+	for e in _enemies():
+		var b := e as SquadBot
+		if b == reporter or not b.is_combatant() or b.dormant or String(b.get_meta("group", "")) == "barrack":
+			continue
+		if g.is_on_radio_net(b):
+			if b.has_intel():
+				on_net_intel += 1
+		elif b.has_intel() and b.global_position.distance_to(reporter.global_position) > SquadBot.RADIO_RADIUS:
+			leaked += 1
+	_ok(on_net_intel >= 1, "radio: no radio-net bot got the relayed contact")
+	_ok(leaked == 0, "radio: %d off-net bots far from the reporter got intel" % leaked)
+	print("    on-net with intel %d, off-net leaks %d" % [on_net_intel, leaked])
 
 
 func _test_body_seen() -> void:

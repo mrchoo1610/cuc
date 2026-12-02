@@ -25,5 +25,8 @@ File eval mới lưu ở `training/evals/<yyyymmdd>_<tag>.json` (tham số `--ta
 
 | 2026-12-02 | B7: SECURE (giữ cover, đấu súng tới khi yên, max 25 s) lúc vào CLEAR và sau mỗi phòng | `training/evals/20261202_dev60_b7.json` | fitness +4.3 [−7.0, +14.8], **KIA −0.50 [−0.92, −0.07]**, win −0.017, rooms −0.32, thời gian +24 s; 1.7/2.2 SECURE kết thúc do timeout | chưa đạt (win giảm 1 trận) → chỉnh thành B7b |
 | 2026-12-02 | **B7b**: B7 + `SECURE_MAX` 12 s + quiet = không ai đang thấy địch và không bị bắn trong 1 s | `training/evals/20261202_dev60_b7b.json` | **fitness +24.6 [+5.8, +44.6]**, **KIA −0.83 [−1.43, −0.23]**, win 3.3% → 11.7% [−1.7, +18.3], rooms +0.02, thời gian +15 s | **GIỮ** (mốc mới cho các bước sau) |
+| 2026-12-02 | E1 (phía địch): bỏ intel toàn trại; chỉ HQ/tháp/sĩ quan nhận vị trí SWAT **đã thấy** (snapshot), sai số 3 m + 1 m/s tuổi, tối đa 12 m, hết hạn 15 s | `training/evals/20261202_dev60_radio_net.json` | so B7b: **fitness −18.8 [−36.0, −2.5]**, KIA +0.43 [−0.08, +0.95], win 11.7% → 3.3% [−16.7, 0], **rooms −0.45 [−0.80, −0.12]**, enemy_killed 21.5 → 20.1 | **GIỮ** (thay đổi phía địch, không áp quy tắc tuning SWAT) → **mốc dev mới** cho các bước sau, thay B7b |
 
 **Bài học B1:** đổi cách đi tới cửa (chạy hàng dọc ↔ bounding có cover) chỉ chuyển chỗ chết; kẻ bắn chính vẫn là địch dưới đất trong trại < 30 m. Hướng tiếp theo phải giảm **số địch đang bắn vào sân** (chế áp / dọn sân / overwatch giữa hai đội), không phải tối ưu đường đi.
+
+**Mốc dev hiện tại:** `training/evals/20261202_dev60_radio_net.json` (B7b + E1). Mọi bước tuning sau so với file này.

@@ -27,7 +27,7 @@ Everything is inert while `bot.garrison == null` (5v5 / BattleManager, or `RaidM
 - **CALM:** bots do their duty (post / patrol / sleep).
 - **SUSPICIOUS:** the 2 nearest awake bots (no towers) `investigate()` the stimulus (walk at 0.65x speed, look around 6 s, back to duty); every awake bot gets a 10 s wide vision cone; barracks keep sleeping.
 - **ALERT:** barrack bots `schedule_wake(5..10 s)`; the 12 barrack bots nearest the stimulus become the QRF (2 x 6) and receive intel at `last_stimulus_pos` when they wake, the rest hold a post at the nearest barrack door. Tower / gate / HQ stay on post. At ALERT+ investigators are only picked among bots without a post.
-- **COMBAT:** sleeping barracks wake within 2 s; the nearest known SWAT position (+-3 m) is broadcast every 2 s to every awake bot without intel. Tower / gate / HQ stay on post (combat AI, covers limited to `POST_LEASH = 8 m` around the post) unless flanked (enemy behind the post within 15 m).
+- **COMBAT:** sleeping barracks wake within 2 s. Every 2 s the last SWAT position a garrison bot actually saw (snapshot at sighting, not live) is relayed only to the camp radio net (`RADIO_NET_GROUPS` = hq, tower, plus officers) without intel; error = 3 m + 1 m per second of report age (max 12 m), reports older than 15 s are not relayed. Other bots rely on the 28 m squad shout and searching around `last_stimulus_pos` (phase 9 E1, replaced the camp-wide broadcast). Tower / gate / HQ stay on post (combat AI, covers limited to `POST_LEASH = 8 m` around the post) unless flanked (enemy behind the post within 15 m).
 
 ### Body discovery / patrol check-in (1 Hz)
 - Not in COMBAT: an awake bot within 20 m, inside its view cone, with LOS (1 ray) to an unseen body reports SAW_BODY.
