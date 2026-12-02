@@ -1,0 +1,974 @@
+class_name RaidCommander
+extends RefCounted
+## Phase 4 campaign-level SWAT HQ:
+## Phase machine: RECON -> INFILTRATE -> BREACH -> CLEAR -> CONSOLIDATE (or ABORT)
+## Uses IntelMap + RaidPlanner (HTN-lite) + SwatSkills + Drills.StackBreachDrill / Drills.GateAssaultDrill.
+## BREACH: both teams bound to the gate (assault -> staging point, support -> cross-fire spot), then GateAssaultDrill
+## (support / smoke / rush / foothold). A failed drill retries another gate (MAX_GATE_ATTEMPTS).
+## ABORT: withdraw to the rally point; once (with >= 3 alive) the survivors merge into one team and retry another gate.
+
+enum Phase { RECON, INFILTRATE, BREACH, CLEAR, CONSOLIDATE, ABORT }
+
+const RECON_MAX_TIME := 5.0
+const REPLAN_INTERVAL := 2.0
+const SKILL_INTERVAL := 1.2
+const ABORT_CASUALTY_FRAC := 0.75 # abort/regroup if >= 75% SWAT KIA
+# [Unverified] starting values for the gate assault / peel back / regroup rules.
+const DRILL_TRIGGER_DIST := 14.0 # start the gate drill when an assault member is this close to the staging point
+const DRILL_FORCE_DIST := 30.0 # ... or after APPROACH_TIMEOUT when within this distance
+const APPROACH_TIMEOUT := 60.0
+const MAX_GATE_ATTEMPTS := 3
+const PEEL_COOLDOWN := 15.0
+const PEEL_MIN_SUPPRESSION := 0.5
+const PEEL_LOSS_WINDOW := 6.0
+const ABORT_REGROUP_TIME := 25.0
+const ABORT_REGROUP_MIN_TIME := 8.0
+const ABORT_RALLY_RADIUS := 10.0
+## Step CLEAR: each team picks the nearest free room and starts the stack/breach as soon as it is close to the entry,
+## instead of bounding across the courtyard to the planned room centre first (where most CLEAR deaths happened).
+const ROOM_START_DIST := 45.0
+const REGROUP_MIN_ALIVE := 3
+
+var phase: Phase = Phase.RECON
+var intel := IntelMap.new()
+var doctrine: SwatDoctrine = null
+var current_plan: Dictionary = {}
+var clear_queue: Array[RoomVolume] = []
+var cleared_rooms: Dictionary = {} # room_id -> true
+var phase_times: Dictionary = {}
+var detected_at := -1.0
+var log_cb := Callable()
+
+var _camp: EnemyCamp = null
+var _garrison: CampGarrison = null
+var _fireteams: Array[FireteamLeader] = []
+var _coord: SquadCoordinator = null
+var _proj_parent: Node = null
+var _bm: Node = null
+var _vfx_parent: Node = null
+var _nav_map := RID()
+var _time := 0.0
+var _phase_time := 0.0
+var _replan_accum := 0.0
+var _skill_accum := 0.0
+var _prev_alert := 0
+var _prev_alive := 8
+var _initial_swat := 8
+var _camp_rect := Rect2()
+var _nade_cd := 0.0
+var _peel_cd := 0.0
+var _drone: ReconDrone = null
+var _anvil_pushed := false
+var _rooms_in_progress := {} # room_id -> FireteamLeader
+var _team_room := {} # FireteamLeader -> RoomVolume it is moving to
+## Step-0 raid metrics (run_scenario / eval_doctrine output). Times are commander time in s, -1 = never.
+var metrics: Dictionary = {}
+var _rally_pos := Vector3.ZERO
+var _gate_drill: Drills.GateAssaultDrill = null
+var _breach_gate_idx := -1
+var _breach_t := 0.0
+var _failed_gates: Dictionary = {} # gate idx -> true
+var _gate_attempts := 0
+var _regrouped := false
+var _abort_base := 8
+var _last_alive := 0
+var _death_ctx := {} # bot -> context string at its last alive tick (diagnostics)
+var _ft_alive: Array[int] = []
+var _ft_loss_time: Array[float] = []
+
+
+func setup(
+	camp: EnemyCamp,
+	garrison: CampGarrison,
+	fireteams: Array[FireteamLeader],
+	coord: SquadCoordinator,
+	proj_parent: Node,
+	bm: Node,
+	vfx_parent: Node,
+	nav_map: RID,
+	p_doctrine: SwatDoctrine = null
+) -> void:
+	_camp = camp
+	_garrison = garrison
+	_fireteams = fireteams
+	_coord = coord
+	_proj_parent = proj_parent
+	_bm = bm
+	_vfx_parent = vfx_parent
+	_nav_map = nav_map
+	doctrine = p_doctrine if p_doctrine != null else SwatDoctrine.new()
+	phase = Phase.RECON
+	_time = 0.0
+	_phase_time = 0.0
+	_replan_accum = 0.0
+	_skill_accum = 0.0
+	cleared_rooms.clear()
+	phase_times.clear()
+	detected_at = -1.0
+	_anvil_pushed = false
+	intel.clear()
+	if _camp != null:
+		var bb := _camp.get_camp_bounds()
+		_camp_rect = Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z)
+	_initial_swat = _alive_swat().size()
+	_abort_base = _initial_swat
+	_last_alive = _initial_swat
+	_gate_drill = null
+	_breach_gate_idx = -1
+	_breach_t = 0.0
+	_failed_gates.clear()
+	_gate_attempts = 0
+	_regrouped = false
+	_ft_alive.clear()
+	_ft_loss_time.clear()
+	for ft in _fireteams:
+		_ft_alive.append(ft.alive_members().size())
+		_ft_loss_time.append(-99.0)
+	metrics = {
+		"t_gate": -1.0, "t_breach": -1.0, "t_clear": -1.0, "rooms_cleared": 0, "peel_backs": 0,
+		"gate_assaults": 0, "gate_success": 0, "gate_fail": 0, "aborts": 0, "regroups": 0, "kia_by_phase": {},
+	}
+	_rally_pos = Vector3.ZERO
+	for b in _alive_swat():
+		_rally_pos += b.global_position
+	if _initial_swat > 0:
+		_rally_pos /= float(_initial_swat)
+	_prev_alive = _initial_swat
+	_prev_alert = _current_alert()
+	_compute_plan("initial")
+	var start_pos := _alive_swat()[0].global_position if not _alive_swat().is_empty() else Vector3.ZERO
+	_drone = ReconDrone.launch(_vfx_parent, start_pos, _camp, intel)
+	_log("Commander: RECON started — Flycam drone launched")
+
+
+func tick(delta: float, enemy_bots: Array) -> void:
+	_time += delta
+	_phase_time += delta
+	_replan_accum += delta
+	_skill_accum += delta
+	var pname: String = Phase.keys()[phase]
+	phase_times[pname] = float(phase_times.get(pname, 0.0)) + delta
+	if detected_at < 0.0 and _current_alert() >= 2:
+		detected_at = _time
+
+	var swat := _alive_swat()
+	if swat.is_empty():
+		return
+
+	intel.update_from_observations(swat, delta)
+	_update_metrics(swat, pname)
+
+	# Check abort/regroup on heavy casualties (base = team size at the start, or at the regroup)
+	var abort_frac := doctrine.abort_casualty_ratio if doctrine != null else ABORT_CASUALTY_FRAC
+	if _abort_base > 0 and float(_abort_base - swat.size()) / float(_abort_base) >= abort_frac:
+		if phase != Phase.ABORT and phase != Phase.CONSOLIDATE:
+			_begin_abort("heavy casualties (%d/%d)" % [swat.size(), _initial_swat])
+
+	# Periodic re-plan check
+	if _replan_accum >= REPLAN_INTERVAL:
+		_replan_accum = 0.0
+		var cur_alert := _current_alert()
+		if RaidPlanner.needs_replan(_prev_alert, cur_alert, _prev_alive, swat.size(), intel):
+			_prev_alert = cur_alert
+			_prev_alive = swat.size()
+			_compute_plan("replan (alert=%d, alive=%d)" % [cur_alert, swat.size()])
+			_log("Commander: Re-plan -> %s" % str(current_plan.get("approach_kind", "assault")))
+
+	# Skill evaluation (frag / smoke / flashbang / sync shot / peel back)
+	_nade_cd = maxf(0.0, _nade_cd - delta)
+	_peel_cd = maxf(0.0, _peel_cd - delta)
+	if _skill_accum >= SKILL_INTERVAL:
+		_skill_accum = 0.0
+		_evaluate_team_skills(swat, enemy_bots)
+
+	# Keep stealth_hold_fire active only during quiet INFILTRATE
+	var hold_stealth := (phase == Phase.INFILTRATE and _current_alert() < 2)
+	for b in swat:
+		b.stealth_hold_fire = hold_stealth
+
+	match phase:
+		Phase.RECON:
+			var scan_done := true
+			if _drone != null and is_instance_valid(_drone):
+				scan_done = _drone.tick_scan(delta, enemy_bots)
+			if scan_done or _phase_time >= RECON_MAX_TIME or _current_alert() >= 2:
+				if _drone != null and is_instance_valid(_drone):
+					_drone.finish()
+					_drone = null
+				_compute_plan("flycam_recon")
+				_apply_plan_routes(false)
+				_assign_coordinated_takedown(swat, enemy_bots)
+				_enter(Phase.INFILTRATE, "flycam recon -> gate %d (%s)" % [int(current_plan.get("gate_idx", 0)), str(current_plan.get("approach_kind", "stealth"))])
+		Phase.INFILTRATE:
+			if _skill_accum < 0.05:
+				_assign_coordinated_takedown(swat, enemy_bots)
+			if _current_alert() >= 2 or _any_near_gate(swat, 10.0):
+				_begin_breach(int(current_plan.get("gate_idx", 0)), "gate/contact")
+		Phase.BREACH:
+			_tick_breach(delta, swat)
+		Phase.CLEAR:
+			_tick_clear(enemy_bots)
+		Phase.ABORT:
+			_tick_abort(swat)
+		Phase.CONSOLIDATE:
+			pass
+
+
+# =================================================================================================
+# Step 0: metrics
+# =================================================================================================
+func _update_metrics(swat: Array[SquadBot], pname: String) -> void:
+	if float(metrics.get("t_gate", -1.0)) < 0.0 and _any_near_gate(swat, 10.0):
+		metrics["t_gate"] = snappedf(_time, 0.1)
+	if float(metrics.get("t_breach", -1.0)) < 0.0 and _any_inside_camp(swat):
+		metrics["t_breach"] = snappedf(_time, 0.1)
+	if swat.size() < _last_alive:
+		var kbp: Dictionary = metrics["kia_by_phase"]
+		kbp[pname] = int(kbp.get(pname, 0)) + (_last_alive - swat.size())
+		var kctx: Dictionary = metrics.get("kia_ctx", {})
+		for b in _death_ctx.keys():
+			if not is_instance_valid(b) or not (b as SquadBot).is_alive():
+				var key: String = "%s/%s" % [pname, _death_ctx[b]]
+				kctx[key] = int(kctx.get(key, 0)) + 1
+				if is_instance_valid(b):
+					var k_node = (b as SquadBot)._last_attacker
+					var kk := "killer_unknown"
+					if k_node is Node3D and is_instance_valid(k_node):
+						var kp := (k_node as Node3D).global_position
+						var in_room := false
+						if _camp != null:
+							for r in _camp.get_rooms():
+								if (r as RoomVolume).contains_point(Vector3(kp.x, 1.0, kp.z)):
+									in_room = true
+									break
+						var dist := kp.distance_to((b as SquadBot).global_position)
+						kk = "killer_%s_%s_%s" % ["room" if in_room else ("camp" if _camp_rect.has_point(Vector2(kp.x, kp.z)) else "outside"), "elev" if kp.y > 2.5 else "ground", "lt15" if dist < 15.0 else ("lt30" if dist < 30.0 else "ge30")]
+					kctx[kk] = int(kctx.get(kk, 0)) + 1
+		metrics["kia_ctx"] = kctx
+	_last_alive = swat.size()
+	_death_ctx.clear()
+	for b in swat:
+		_death_ctx[b] = _bot_ctx(b)
+	for i in _fireteams.size():
+		var n := _fireteams[i].alive_members().size()
+		if i < _ft_alive.size():
+			if n < _ft_alive[i]:
+				_ft_loss_time[i] = _time
+			_ft_alive[i] = n
+	metrics["rooms_cleared"] = cleared_rooms.size()
+
+
+func _bot_ctx(b: SquadBot) -> String:
+	var ft = b.fireteam
+	if ft == null:
+		return "solo"
+	var m: String = FireteamLeader.Mode.keys()[ft.mode]
+	if ft.mode == FireteamLeader.Mode.CLEARING and ft._active_drill != null:
+		m += ":" + str(Drills.StackBreachDrill.Phase.keys()[ft._active_drill.phase])
+	return m + ("_in" if _camp_rect.has_point(Vector2(b.global_position.x, b.global_position.z)) else "_out")
+
+
+func get_metrics() -> Dictionary:
+	var m := metrics.duplicate(true)
+	m["rooms_cleared"] = cleared_rooms.size()
+	m["gate_attempts_left_cycle"] = _gate_attempts
+	return m
+
+
+# =================================================================================================
+# Step 1: BREACH = approach the gate, then GateAssaultDrill
+# =================================================================================================
+func _begin_breach(gate_idx: int, reason: String) -> void:
+	var gates := _camp.get_gates() if _camp != null else []
+	_breach_t = 0.0
+	_gate_drill = null
+	if gates.is_empty():
+		_breach_gate_idx = -1
+		_enter(Phase.BREACH, reason)
+		return
+	_breach_gate_idx = clampi(gate_idx, 0, gates.size() - 1)
+	_route_to_gate()
+	_enter(Phase.BREACH, "%s -> gate %s" % [reason, str(gates[_breach_gate_idx].get("side", _breach_gate_idx))])
+
+
+## Assault team -> staging point outside the gate, support team -> its cross-fire spot (leaders bound there as usual).
+func _route_to_gate() -> void:
+	if _breach_gate_idx < 0 or _bm == null or not _bm.has_method("_build_fireteam_route") or not _nav_map.is_valid():
+		return
+	var g: Dictionary = _camp.get_gates()[_breach_gate_idx]
+	var gp: Vector3 = g["pos"]
+	var inward: Vector3 = g.get("inward", Vector3.FORWARD)
+	var along: Vector3 = g.get("along", Vector3.RIGHT)
+	var roles := _assault_support()
+	var a_ft: FireteamLeader = roles[0]
+	var s_ft: FireteamLeader = roles[1]
+	if a_ft != null:
+		var a_alive := a_ft.alive_members()
+		var stage := gp - inward * Drills.GateAssaultDrill.STAGE_OUT
+		a_ft.set_route(_bm._build_fireteam_route(_nav_map, a_alive[0].global_position, Vector3.INF, stage))
+		a_ft.end_external("approach gate")
+		a_ft.resume_travel("approach gate")
+	if s_ft != null:
+		var s_alive := s_ft.alive_members()
+		var spot := gp - inward * Drills.GateAssaultDrill.SUPPORT_OUT + along * Drills.GateAssaultDrill.SUPPORT_SIDE
+		var spot2 := gp - inward * Drills.GateAssaultDrill.SUPPORT_OUT - along * Drills.GateAssaultDrill.SUPPORT_SIDE
+		if s_alive[0].global_position.distance_to(spot2) < s_alive[0].global_position.distance_to(spot):
+			spot = spot2
+		s_ft.set_route(_bm._build_fireteam_route(_nav_map, s_alive[0].global_position, Vector3.INF, spot))
+		s_ft.end_external("support position")
+		s_ft.resume_travel("support position")
+
+
+## [assault team, support team] among the teams with living members (more members = assault). Support may be null.
+func _assault_support() -> Array:
+	var teams: Array[FireteamLeader] = []
+	for ft in _fireteams:
+		if not ft.alive_members().is_empty():
+			teams.append(ft)
+	if teams.is_empty():
+		return [null, null]
+	if teams.size() > 1 and teams[1].alive_members().size() > teams[0].alive_members().size():
+		return [teams[1], teams[0]]
+	return [teams[0], teams[1] if teams.size() > 1 else null]
+
+
+func _tick_breach(delta: float, swat: Array[SquadBot]) -> void:
+	if _gate_drill != null:
+		_gate_drill.tick(delta)
+		if _gate_drill.phase == Drills.GateAssaultDrill.Phase.DONE:
+			metrics["gate_success"] = int(metrics["gate_success"]) + 1
+			_log("Commander: gate assault succeeded (%.1fs, %d lost, %d smokes)" % [_gate_drill.total_time, _gate_drill.losses, _gate_drill.smokes_thrown])
+			_enter_clear("foothold inside the perimeter")
+		elif _gate_drill.phase == Drills.GateAssaultDrill.Phase.FAILED:
+			metrics["gate_fail"] = int(metrics["gate_fail"]) + 1
+			_log("Commander: gate assault FAILED (%s)" % _gate_drill.fail_reason)
+			_failed_gates[_breach_gate_idx] = true
+			_end_gate_drill("drill failed")
+			_retry_other_gate("gate assault failed")
+		return
+	if _any_inside_camp(swat):
+		_enter_clear("inside perimeter")
+		return
+	_breach_t += delta
+	if _breach_gate_idx < 0:
+		return
+	var g: Dictionary = _camp.get_gates()[_breach_gate_idx]
+	var stage: Vector3 = (g["pos"] as Vector3) - (g.get("inward", Vector3.FORWARD) as Vector3) * Drills.GateAssaultDrill.STAGE_OUT
+	var a_ft: FireteamLeader = _assault_support()[0]
+	if a_ft == null:
+		return
+	var best := INF
+	for b in a_ft.alive_members():
+		best = minf(best, Vector2(b.global_position.x - stage.x, b.global_position.z - stage.z).length())
+	if best <= DRILL_TRIGGER_DIST or (_breach_t >= APPROACH_TIMEOUT and best <= DRILL_FORCE_DIST):
+		_start_gate_drill(g)
+
+
+func _start_gate_drill(gate: Dictionary) -> void:
+	var roles := _assault_support()
+	var a_ft: FireteamLeader = roles[0]
+	var s_ft: FireteamLeader = roles[1]
+	var assault: Array[SquadBot] = []
+	var support: Array[SquadBot] = []
+	if s_ft != null:
+		assault = a_ft.alive_members()
+		support = s_ft.alive_members()
+	else:
+		var alive := a_ft.alive_members()
+		var half := (alive.size() + 1) / 2
+		for i in alive.size():
+			if i < half:
+				assault.append(alive[i])
+			else:
+				support.append(alive[i])
+	for ft in _fireteams:
+		if not ft.alive_members().is_empty():
+			ft.begin_external("gate assault")
+	_gate_drill = Drills.GateAssaultDrill.new()
+	_gate_drill.setup(gate, assault, support, _camp, _nav_map, _proj_parent, _bm, _vfx_parent)
+	_gate_attempts += 1
+	metrics["gate_assaults"] = int(metrics["gate_assaults"]) + 1
+	_log("Commander: GATE ASSAULT %s (attempt %d): %d assault / %d support" % [str(gate.get("side", "?")), _gate_attempts, assault.size(), support.size()])
+
+
+func _end_gate_drill(reason: String) -> void:
+	_gate_drill = null
+	for ft in _fireteams:
+		ft.end_external(reason)
+
+
+func _retry_other_gate(reason: String) -> void:
+	var gates := _camp.get_gates() if _camp != null else []
+	if _gate_attempts >= MAX_GATE_ATTEMPTS or gates.is_empty():
+		_begin_abort("%s, %d gate attempts" % [reason, _gate_attempts])
+		return
+	var center := Vector3.ZERO
+	var swat := _alive_swat()
+	for b in swat:
+		center += b.global_position
+	center /= float(maxi(1, swat.size()))
+	var best_i := -1
+	var best_d := INF
+	for i in gates.size():
+		if _failed_gates.has(i):
+			continue
+		var d := center.distance_to(gates[i]["pos"] as Vector3)
+		if d < best_d:
+			best_d = d
+			best_i = i
+	if best_i < 0: # every gate failed once: try another one than the gate we just failed at
+		_failed_gates.clear()
+		_failed_gates[_breach_gate_idx] = true
+		best_i = (_breach_gate_idx + 1) % gates.size()
+	_begin_breach(best_i, reason)
+
+
+func _enter_clear(reason: String) -> void:
+	_rooms_in_progress.clear()
+	_team_room.clear()
+	if _gate_drill != null:
+		_end_gate_drill(reason)
+	if not _anvil_pushed:
+		_anvil_pushed = true
+		_apply_plan_routes(true)
+	if float(metrics.get("t_clear", -1.0)) < 0.0:
+		metrics["t_clear"] = snappedf(_time, 0.1)
+	_enter(Phase.CLEAR, reason)
+
+
+# =================================================================================================
+# Step 3: ABORT = withdraw to the rally point, regroup once and retry another gate
+# =================================================================================================
+func _begin_abort(reason: String) -> void:
+	if _gate_drill != null:
+		_end_gate_drill("abort")
+	metrics["aborts"] = int(metrics["aborts"]) + 1
+	_rooms_in_progress.clear()
+	_team_room.clear()
+	if _breach_gate_idx >= 0:
+		_failed_gates[_breach_gate_idx] = true
+	for ft in _fireteams:
+		var alive := ft.alive_members()
+		if alive.is_empty():
+			continue
+		ft.cancel_room_clear()
+		if _bm != null and _bm.has_method("_build_fireteam_route") and _nav_map.is_valid():
+			ft.set_route(_bm._build_fireteam_route(_nav_map, alive[0].global_position, Vector3.INF, _rally_pos))
+		ft.end_external("abort")
+		ft.resume_travel("withdraw")
+	_enter(Phase.ABORT, reason)
+
+
+func _tick_abort(swat: Array[SquadBot]) -> void:
+	if _regrouped or swat.size() < REGROUP_MIN_ALIVE:
+		return # withdraw and hold at the rally point until the end
+	var at_rally := 0
+	for b in swat:
+		if Vector2(b.global_position.x - _rally_pos.x, b.global_position.z - _rally_pos.z).length() <= ABORT_RALLY_RADIUS:
+			at_rally += 1
+	var gathered := at_rally * 2 >= swat.size() and _phase_time >= ABORT_REGROUP_MIN_TIME
+	if not gathered and _phase_time < ABORT_REGROUP_TIME:
+		return
+	# merge everybody into the team with the most survivors
+	var main: FireteamLeader = _assault_support()[0]
+	for ft in _fireteams:
+		if ft != main:
+			main.absorb(ft)
+	_regrouped = true
+	_abort_base = swat.size()
+	_gate_attempts = 0
+	metrics["regroups"] = int(metrics["regroups"]) + 1
+	_log("Commander: REGROUP %d survivors into %s" % [swat.size(), main.name])
+	var gates := _camp.get_gates() if _camp != null else []
+	var next_i := 0
+	if not gates.is_empty():
+		next_i = (_breach_gate_idx + 1) % gates.size() if _breach_gate_idx >= 0 else int(current_plan.get("gate_idx", 0))
+		var best_d := INF
+		for i in gates.size():
+			if _failed_gates.has(i):
+				continue
+			var d := _rally_pos.distance_to(gates[i]["pos"] as Vector3)
+			if d < best_d:
+				best_d = d
+				next_i = i
+	_begin_breach(next_i, "regrouped")
+
+
+func _tick_clear(enemy_bots: Array) -> void:
+	if _fireteams.is_empty():
+		return
+	var any_alive := false
+	for ft in _fireteams:
+		var alive := ft.alive_members()
+		if alive.is_empty():
+			_release_team_rooms(ft)
+			continue
+		any_alive = true
+		if ft.is_clearing_room():
+			continue
+		var done := ft.consume_finished_room()
+		if done != null:
+			cleared_rooms[done.room_id] = true
+			_rooms_in_progress.erase(done.room_id)
+			_team_room.erase(ft)
+			_log("Commander: %s cleared %s (%d/%d)" % [ft.name, done.room_id, cleared_rooms.size(), clear_queue.size()])
+		if ft.mode == FireteamLeader.Mode.DRILL:
+			continue
+		var room := _pick_room_for(ft, alive)
+		var entry := _room_entry(room)
+		var c := _centroid(alive)
+		var d_entry := Vector2(c.x - entry.x, c.z - entry.z).length()
+		if (d_entry <= ROOM_START_DIST and _any_inside_camp(alive)) or d_entry <= 6.0:
+			_rooms_in_progress[room.room_id] = ft
+			_team_room.erase(ft)
+			ft.start_room_clear(room, _find_room_door(room), _proj_parent, _bm, _vfx_parent, _coord, enemy_bots, _camp.get_doors_for_room(room.room_id) if _camp != null else [])
+			if ft._active_drill != null:
+				ft._active_drill.frag_entry = _current_alert() >= 2
+			metrics["room_starts"] = int(metrics.get("room_starts", 0)) + 1
+		elif _team_room.get(ft) != room:
+			_team_room[ft] = room
+			_rooms_in_progress[room.room_id] = ft
+			_route_team_to(ft, alive, entry)
+			_log("Commander: %s -> room %s (%.0fm)" % [ft.name, room.room_id, d_entry])
+	if not any_alive:
+		return
+	var all_done := true
+	for r in clear_queue:
+		if not cleared_rooms.has(r.room_id):
+			all_done = false
+			break
+	if all_done:
+		_enter(Phase.CONSOLIDATE, "all rooms cleared")
+
+
+
+## Nearest uncleared room not claimed by another team; if every free room is taken, help the team clearing the nearest one.
+func _pick_room_for(ft: FireteamLeader, alive: Array[SquadBot]) -> RoomVolume:
+	var cur = _team_room.get(ft)
+	if cur != null and not cleared_rooms.has((cur as RoomVolume).room_id) and _rooms_in_progress.get((cur as RoomVolume).room_id) == ft:
+		return cur
+	var c := _centroid(alive)
+	var best: RoomVolume = null
+	var best_d := INF
+	var fallback: RoomVolume = null
+	var fb_d := INF
+	for r in clear_queue:
+		if cleared_rooms.has(r.room_id):
+			continue
+		var e := _room_entry(r)
+		var d := Vector2(c.x - e.x, c.z - e.z).length()
+		var owner = _rooms_in_progress.get(r.room_id)
+		if owner != null and owner != ft and is_instance_valid(owner) and not (owner as FireteamLeader).alive_members().is_empty():
+			if d < fb_d:
+				fb_d = d
+				fallback = r
+			continue
+		if d < best_d:
+			best_d = d
+			best = r
+	if best != null:
+		if cur != best:
+			_release_team_rooms(ft)
+		return best
+	if fallback != null and _team_room.get(ft) != fallback:
+		# follow the other team to its room (support) without starting a duplicate clear
+		_team_room[ft] = fallback
+		_route_team_to(ft, alive, _room_entry(fallback))
+	return null
+
+
+func _release_team_rooms(ft: FireteamLeader) -> void:
+	for rid in _rooms_in_progress.keys():
+		if _rooms_in_progress[rid] == ft:
+			_rooms_in_progress.erase(rid)
+	_team_room.erase(ft)
+
+
+func _room_entry(room: RoomVolume) -> Vector3:
+	var door := _find_room_door(room)
+	var p := room.bounds.get_center()
+	if door != null and is_instance_valid(door):
+		p = door.door_pos
+	p.y = 0.0
+	return p
+
+
+func _centroid(bots: Array[SquadBot]) -> Vector3:
+	var c := Vector3.ZERO
+	for b in bots:
+		c += b.global_position
+	return c / float(maxi(1, bots.size()))
+
+
+func _route_team_to(ft: FireteamLeader, alive: Array[SquadBot], target: Vector3) -> void:
+	if _bm == null or not _bm.has_method("_build_fireteam_route") or not _nav_map.is_valid():
+		return
+	var start := alive[0].global_position
+	var g_pt := Vector3.INF
+	if not _camp_rect.has_point(Vector2(start.x, start.z)):
+		var gates := _camp.get_gates() if _camp != null else []
+		if _breach_gate_idx >= 0 and _breach_gate_idx < gates.size():
+			g_pt = gates[_breach_gate_idx]["pos"]
+	ft.set_route(_bm._build_fireteam_route(_nav_map, start, g_pt, target))
+	if ft.mode == FireteamLeader.Mode.ARRIVED:
+		ft.resume_travel("next room")
+
+
+func _find_room_door(room: RoomVolume) -> Door:
+	if _camp == null or room == null:
+		return null
+	var doors := _camp.get_doors_for_room(room.room_id)
+	for d in doors:
+		if is_instance_valid(d) and d.is_closed():
+			return d
+	return doors[0] if not doors.is_empty() else null
+
+
+## Step 2: peel back only when the team is really losing: enough visible targets AND pinned AND recent casualties.
+## Never during the gate assault drill (that would undo the rush) nor while clearing a room.
+func _should_peel(fi: int, members: Array[SquadBot], peel_n: int) -> bool:
+	if _peel_cd > 0.0 or members.size() < 2 or _gate_drill != null:
+		return false
+	var ft := _fireteams[fi]
+	if ft.mode == FireteamLeader.Mode.DRILL or ft.is_clearing_room():
+		return false
+	if not Drills.should_peel_back(members, peel_n):
+		return false
+	var sup := 0.0
+	var bleeding := 0
+	for b in members:
+		sup += b.suppression
+		if b.bleeding:
+			bleeding += 1
+	if sup / float(members.size()) < PEEL_MIN_SUPPRESSION:
+		return false
+	var recent_loss := fi < _ft_loss_time.size() and _time - _ft_loss_time[fi] <= PEEL_LOSS_WINDOW
+	return recent_loss or bleeding >= 2
+
+
+func _evaluate_team_skills(swat: Array[SquadBot], enemy_bots: Array = []) -> void:
+	if _proj_parent == null:
+		return
+	# Peel back check: deploy smoke + step back when overwhelmed
+	var peel_n := int(round(doctrine.peel_threshold)) if doctrine != null else 5
+	for fi in _fireteams.size():
+		var ft := _fireteams[fi]
+		var members := ft.alive_members()
+		if not _should_peel(fi, members, peel_n):
+			continue
+		_peel_cd = PEEL_COOLDOWN
+		ft.peel_back(1)
+		metrics["peel_backs"] = int(metrics["peel_backs"]) + 1
+		for b in members:
+			if b.smokes_left > 0 and b.get("_has_intel"):
+				var tgt_pos: Vector3 = b.get("_last_known_enemy_pos")
+				var smoke_pos := b.global_position.lerp(tgt_pos, 0.45)
+				if SwatSkills.execute(SwatSkills.SkillId.SMOKE, {
+					"bot": b,
+					"target_pos": smoke_pos,
+					"projectile_parent": _proj_parent,
+					"battle_manager": _bm,
+					"vfx_parent": _vfx_parent,
+				}):
+					_log("Commander: %s deploys peel-back SMOKE" % b.bot_name)
+					break
+
+	# Team-level frag: any SWAT with a frag may hit the densest enemy cluster somebody can see
+	if _nade_cd <= 0.0 and _try_cluster_frag(swat, enemy_bots):
+		return
+
+	# Frag / Flashbang / Smoke / Coordinated takedown checks
+	for b in swat:
+		if not bool(b.get("_has_intel")):
+			continue
+		var tgt_obj = b.get("_target_enemy")
+		var tgt_bot: SquadBot = tgt_obj as SquadBot if (tgt_obj is SquadBot and is_instance_valid(tgt_obj) and (tgt_obj as SquadBot).is_alive()) else null
+		var tgt_pos: Vector3 = tgt_bot.global_position if tgt_bot != null else b.get("_last_known_enemy_pos")
+
+		var near_tgt := 0
+		var close_to_bot := 0
+		for e in enemy_bots:
+			if not is_instance_valid(e) or not e.has_method("is_alive") or not e.is_alive() or bool(e.get("surrendered")):
+				continue
+			var ep := (e as Node3D).global_position
+			if ep.distance_to(tgt_pos) <= 5.5:
+				near_tgt += 1
+			if ep.distance_to(b.global_position) <= 18.0:
+				close_to_bot += 1
+
+		var besieged := b.suppression >= 0.45 or close_to_bot >= 2 or near_tgt >= 2
+		var ctx := {
+			"bot": b,
+			"target_pos": tgt_pos,
+			"target_bot": tgt_bot,
+			"enemies_near_target": maxi(1, near_tgt),
+			"in_cover_target": tgt_bot != null and tgt_bot.is_in_cover,
+			"exposed_to_tower": b.suppression > 0.45,
+			"is_room_entry": besieged,
+			"stealth_mode": current_plan.get("approach_kind", "assault") == "stealth",
+			"projectile_parent": _proj_parent,
+			"battle_manager": _bm,
+			"vfx_parent": _vfx_parent,
+			"coordinator": _coord,
+		}
+		var sw := doctrine.skill_weights() if doctrine != null else {}
+		if _nade_cd <= 0.0:
+			var frag_u := SwatSkills.utility(SwatSkills.SkillId.FRAG, ctx, sw)
+			if frag_u >= 0.45 and (besieged or randf() < 0.70):
+				if SwatSkills.execute(SwatSkills.SkillId.FRAG, ctx):
+					_nade_cd = 2.8
+					_log("Commander: %s throws FRAG (near=%d)" % [b.bot_name, near_tgt])
+					return
+			var flash_u := SwatSkills.utility(SwatSkills.SkillId.FLASHBANG, ctx, sw)
+			if besieged and flash_u >= 0.50:
+				if SwatSkills.execute(SwatSkills.SkillId.FLASHBANG, ctx):
+					_nade_cd = 2.8
+					_log("Commander: %s throws FLASHBANG" % b.bot_name)
+					return
+		if b.suppression >= 0.55 and not bool(b.get("_has_visual_los")) and SwatSkills.utility(SwatSkills.SkillId.SMOKE, ctx, sw) >= 0.40 and randf() < 0.40:
+			if SwatSkills.execute(SwatSkills.SkillId.SMOKE, ctx):
+				_log("Commander: %s throws SMOKE" % b.bot_name)
+				return
+		if tgt_bot != null and SwatSkills.can_use(SwatSkills.SkillId.COORDINATED_TAKEDOWN, ctx):
+			SwatSkills.execute(SwatSkills.SkillId.COORDINATED_TAKEDOWN, ctx)
+
+
+const CLUSTER_RADIUS := 5.0
+const CLUSTER_FRAG_CD := 2.0
+
+
+## Best cluster among the enemies the team currently sees: >= 2 enemies within CLUSTER_RADIUS, or 1 enemy in cover
+## that keeps a teammate pinned. Thrown at the cluster centroid by the nearest SWAT whose simulated throw is safe.
+func _try_cluster_frag(swat: Array[SquadBot], enemy_bots: Array) -> bool:
+	var has_frag := false
+	var pinned := false
+	for b in swat:
+		if b.frags_left > 0:
+			has_frag = true
+		if b.suppression >= 0.45:
+			pinned = true
+	if not has_frag:
+		return false
+	var seen := {}
+	for b in swat:
+		if not bool(b.get("_has_visual_los")):
+			continue
+		var t = b.get("_target_enemy")
+		if t is SquadBot and is_instance_valid(t) and (t as SquadBot).is_alive() and not (t as SquadBot).surrendered:
+			seen[t] = true
+	var best_pos := Vector3.INF
+	var best_score := 0.0
+	for t in seen.keys():
+		var tp := (t as SquadBot).global_position
+		var n := 0
+		var cen := Vector3.ZERO
+		for e in enemy_bots:
+			if not is_instance_valid(e) or not e.has_method("is_alive") or not e.is_alive() or bool(e.get("surrendered")):
+				continue
+			var ep := (e as Node3D).global_position
+			if ep.distance_to(tp) <= CLUSTER_RADIUS:
+				n += 1
+				cen += ep
+		if n == 0:
+			continue
+		cen /= float(n)
+		var score := float(n) + (0.6 if (t as SquadBot).is_in_cover else 0.0)
+		if n < 2 and not ((t as SquadBot).is_in_cover and pinned):
+			continue
+		if score > best_score:
+			best_score = score
+			best_pos = cen
+	if best_pos == Vector3.INF:
+		return false
+	var throwers: Array[SquadBot] = []
+	for b in swat:
+		if b.frags_left > 0:
+			throwers.append(b)
+	throwers.sort_custom(func(a: SquadBot, c: SquadBot) -> bool:
+		return a.global_position.distance_to(best_pos) < c.global_position.distance_to(best_pos))
+	for b in throwers:
+		if SwatSkills.execute(SwatSkills.SkillId.FRAG, {
+			"bot": b,
+			"target_pos": best_pos,
+			"projectile_parent": _proj_parent,
+			"battle_manager": _bm,
+			"vfx_parent": _vfx_parent,
+		}):
+			_nade_cd = CLUSTER_FRAG_CD
+			metrics["cluster_frags"] = int(metrics.get("cluster_frags", 0)) + 1
+			_log("Commander: %s throws cluster FRAG (score %.1f)" % [b.bot_name, best_score])
+			return true
+	return false
+
+
+func _compute_plan(reason: String) -> void:
+	var swat := _alive_swat()
+	var center := Vector3.ZERO
+	if not swat.is_empty():
+		for b in swat:
+			center += b.global_position
+		center /= float(swat.size())
+	var gates: Array = _camp.get_gates() if _camp != null else []
+	var rooms: Array = _camp.get_rooms() if _camp != null else []
+	current_plan = RaidPlanner.make_plan({
+		"alert": _current_alert(),
+		"swat_center": center,
+		"gates": gates,
+		"rooms": rooms,
+		"intel": intel,
+		"weights": doctrine.planner_weights() if doctrine != null else RaidPlanner.DEFAULT_WEIGHTS,
+	})
+	clear_queue = current_plan.get("clear_order", [])
+	intel.take_snapshot()
+
+
+func _assign_coordinated_takedown(swat: Array[SquadBot], enemy_bots: Array) -> void:
+	if _coord == null or swat.size() < 2 or enemy_bots.is_empty():
+		return
+	var best_enemy: SquadBot = null
+	var best_dist := INF
+	for e in enemy_bots:
+		if not is_instance_valid(e) or not e.has_method("is_alive") or not e.is_alive() or bool(e.get("surrendered")):
+			continue
+		var eb := e as SquadBot
+		# Prefer isolated outer guards/towers/patrols (<= 1 other enemy within 10 m)
+		var neighbors := 0
+		for e2 in enemy_bots:
+			if e2 != e and is_instance_valid(e2) and e2.has_method("is_alive") and e2.is_alive():
+				if (e2 as Node3D).global_position.distance_to(eb.global_position) <= 10.0:
+					neighbors += 1
+					if neighbors > 1:
+						break
+		if neighbors > 1:
+			continue
+		var d := swat[0].global_position.distance_to(eb.global_position)
+		if d <= 45.0 and d < best_dist:
+			best_dist = d
+			best_enemy = eb
+	if best_enemy == null:
+		return
+	# Pair up 2 SWAT (prefer Marksman + nearest Assaulter) for simultaneous SD takedown
+	var shooters: Array[SquadBot] = []
+	for b in swat:
+		if b.role == SquadBot.Role.MARKSMAN:
+			shooters.append(b)
+			break
+	for b in swat:
+		if not shooters.has(b) and b.global_position.distance_to(best_enemy.global_position) <= 42.0:
+			shooters.append(b)
+			if shooters.size() >= 2:
+				break
+	if shooters.size() >= 2:
+		_coord.request_sync_shot(shooters[0], best_enemy, 3.0)
+		_coord.request_sync_shot(shooters[1], best_enemy, 3.0)
+
+
+func _apply_plan_routes(anvil_push: bool = false) -> void:
+	if _camp == null or not _nav_map.is_valid() or clear_queue.is_empty():
+		return
+	var gate_pos: Vector3 = current_plan.get("gate_pos", Vector3.INF)
+	var target_c: Vector3 = clear_queue[0].bounds.get_center()
+	target_c.y = 0.0
+	var ow_pts := _camp.get_overwatch_points()
+	var gates := _camp.get_gates()
+	for i in _fireteams.size():
+		var ft := _fireteams[i]
+		var alive := ft.alive_members()
+		if alive.is_empty():
+			continue
+		var start := alive[0].global_position
+		if i == 0 or anvil_push:
+			# Hammer (Red) or Anvil joining CLEAR: push through weakest/secondary gate into camp buildings
+			var g_pt := gate_pos
+			if _breach_gate_idx >= 0 and _breach_gate_idx < gates.size():
+				g_pt = gates[_breach_gate_idx]["pos"] # the gate the assault actually took
+			elif i > 0 and gates.size() > 1:
+				var alt_idx := (int(current_plan.get("gate_idx", 0)) + i) % gates.size()
+				g_pt = gates[alt_idx]["pos"]
+			if _camp_rect.has_point(Vector2(start.x, start.z)):
+				g_pt = Vector3.INF # already inside: no detour back through a gate
+			var room_c := target_c
+			if i > 0 and clear_queue.size() > 1:
+				room_c = clear_queue[mini(i, clear_queue.size() - 1)].bounds.get_center()
+				room_c.y = 0.0
+			if _bm != null and _bm.has_method("_build_fireteam_route"):
+				var r: PackedVector3Array = _bm._build_fireteam_route(_nav_map, start, g_pt, room_c)
+				ft.set_route(r)
+		else:
+			# Anvil (Blue) during INFILTRATE/BREACH: take overwatch hill or flank gate edge to pin defenders
+			var ow_target := gate_pos
+			if not ow_pts.is_empty():
+				ow_target = ow_pts[0]
+			elif gates.size() > 1:
+				var alt_idx := (int(current_plan.get("gate_idx", 0)) + 1) % gates.size()
+				var gp2: Vector3 = gates[alt_idx]["pos"]
+				ow_target = gp2 + (gp2 - target_c).normalized() * 14.0
+			if _bm != null and _bm.has_method("_build_fireteam_route"):
+				var r_ow: PackedVector3Array = _bm._build_fireteam_route(_nav_map, start, Vector3.INF, ow_target)
+				ft.set_route(r_ow)
+
+
+func _enter(new_phase: Phase, reason: String) -> void:
+	if new_phase == phase:
+		return
+	var old_name: String = Phase.keys()[phase]
+	var new_name: String = Phase.keys()[new_phase]
+	phase = new_phase
+	_phase_time = 0.0
+	_log("Commander: %s -> %s (%s)" % [old_name, new_name, reason])
+
+
+func _current_alert() -> int:
+	return int(_garrison.level) if _garrison != null else 0
+
+
+func _alive_swat() -> Array[SquadBot]:
+	var out: Array[SquadBot] = []
+	for ft in _fireteams:
+		out.append_array(ft.alive_members())
+	return out
+
+
+func _any_swat_has_intel(swat: Array[SquadBot]) -> bool:
+	for b in swat:
+		if bool(b.get("_has_intel")):
+			return true
+	return false
+
+
+func _any_near_gate(swat: Array[SquadBot], radius: float) -> bool:
+	if _camp == null:
+		return false
+	for g in _camp.get_gates():
+		var gp: Vector3 = g["pos"]
+		for b in swat:
+			if b.global_position.distance_to(gp) <= radius:
+				return true
+	return false
+
+
+func _any_inside_camp(swat: Array[SquadBot]) -> bool:
+	if _camp_rect.size == Vector2.ZERO:
+		return false
+	for b in swat:
+		if _camp_rect.has_point(Vector2(b.global_position.x, b.global_position.z)):
+			return true
+	return false
+
+
+func get_phase_name() -> String:
+	return Phase.keys()[phase]
+
+
+func get_debug() -> Dictionary:
+	return {
+		"phase": get_phase_name(),
+		"approach": current_plan.get("approach_kind", "stealth"),
+		"cleared": cleared_rooms.size(),
+		"total_rooms": clear_queue.size(),
+	}
+
+
+func _log(msg: String) -> void:
+	if log_cb.is_valid():
+		log_cb.call(msg)

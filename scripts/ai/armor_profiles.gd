@@ -23,11 +23,11 @@ const REAR_ANGLE_DEG := 110.0
 const REAR_COVERAGE_MULT := 0.5
 
 const PROFILES := {
-	"swat": {"helmet_deflect": 0.45, "plates": 2, "plate_coverage": 0.70, "plate_rating": 0.70, "spread_mult": 0.80, "reaction": [0.30, 0.50], "suppression_resist_add": 0.20, "bandage_mult": 1.0, "ap_rounds_chance": 0.0},
+	"swat": {"helmet_deflect": 0.45, "plates": 2, "plate_coverage": 0.70, "plate_rating": 0.70, "spread_mult": 0.80, "reaction": [0.30, 0.50], "suppression_resist_add": 0.55, "bandage_mult": 0.65, "ap_rounds_chance": 0.0},
 	"swat_breacher": {"inherit": "swat", "plates": 3, "helmet_deflect": 0.55},
 	"swat_marksman": {"inherit": "swat", "helmet_deflect": 0.35},
-	"conscript": {"helmet_deflect": 0.08, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 1.80, "reaction": [0.90, 1.40], "suppression_resist_add": -0.20, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
-	"guard": {"helmet_deflect": 0.15, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 1.30, "reaction": [0.60, 0.90], "suppression_resist_add": 0.0, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
+	"conscript": {"helmet_deflect": 0.08, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 2.80, "reaction": [1.05, 1.60], "suppression_resist_add": -0.30, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
+	"guard": {"helmet_deflect": 0.15, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 1.90, "reaction": [0.70, 1.00], "suppression_resist_add": 0.0, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
 	"veteran": {"helmet_deflect": 0.25, "plates": 1, "plate_coverage": 0.70, "plate_rating": 0.50, "spread_mult": 1.00, "reaction": [0.40, 0.60], "suppression_resist_add": 0.20, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
 	"officer": {"inherit": "veteran", "ap_rounds_chance": 1.0},
 }

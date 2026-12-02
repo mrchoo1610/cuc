@@ -1,0 +1,200 @@
+{
+	"avg_duration": 240.0,
+	"avg_enemy_killed": 9.9,
+	"avg_enemy_surrendered": 0.0,
+	"avg_fitness": -123.989,
+	"avg_swat_kia": 3.6,
+	"avg_swat_wia": 3.4,
+	"doctrine": "res://training/baseline_doctrine.tres",
+	"matches": [
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 8.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -122.74,
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1000.0,
+			"swat_kia": 3.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 17.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -110.24,
+			"phase_times": {
+				"BREACH": 204.000000000003,
+				"CLEAR": 29.6,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1001.0,
+			"swat_kia": 3.0,
+			"swat_wia": 4.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 11.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -155.24,
+			"phase_times": {
+				"BREACH": 165.333333333335,
+				"CLEAR": 68.2666666666665,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1002.0,
+			"swat_kia": 5.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 10.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -105.74,
+			"phase_times": {
+				"BREACH": 165.066666666668,
+				"CLEAR": 68.5333333333332,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1003.0,
+			"swat_kia": 3.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 14.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -145.73,
+			"phase_times": {
+				"BREACH": 183.200000000002,
+				"CLEAR": 50.1333333333332,
+				"INFILTRATE": 6.13333333333333,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1004.0,
+			"swat_kia": 5.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 6.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -73.74,
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1005.0,
+			"swat_kia": 1.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 6.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -191.74,
+			"phase_times": {
+				"ABORT": 87.1999999999998,
+				"BREACH": 146.400000000001,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1006.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 16.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -93.74,
+			"phase_times": {
+				"BREACH": 151.200000000001,
+				"CLEAR": 82.3999999999998,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1007.0,
+			"swat_kia": 2.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 7.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -132.24,
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1008.0,
+			"swat_kia": 4.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 4.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -108.74,
+			"phase_times": {
+				"BREACH": 233.600000000005,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1009.0,
+			"swat_kia": 3.0,
+			"swat_wia": 3.0,
+			"time_limit": 240.0,
+			"win": false
+		}
+	],
+	"preset": 2,
+	"seeds": 10,
+	"win_rate": 0.0
+}

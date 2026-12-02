@@ -41,6 +41,7 @@ func _gdt() -> float:
 
 
 func _run() -> void:
+	RaidManager.use_commander = false
 	print("== 1. Formation (pure)")
 	_test_formation()
 	_scene = (load("res://scenes/camp_raid.tscn") as PackedScene).instantiate()

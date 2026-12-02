@@ -1,0 +1,113 @@
+class_name SwatDoctrine
+extends Resource
+## Trainable tactical genome for SWAT Camp Raid (Phase 5/6).
+## All parameters have explicit [min, max] ranges and round-trip cleanly via to_vector() / from_vector().
+
+# Planner
+@export_range(0.0, 5.0) var w_stealth := 1.5
+@export_range(0.0, 5.0) var w_risk := 1.0
+@export_range(0.0, 5.0) var w_time := 0.3
+@export_range(0.0, 5.0) var w_obj := 1.0
+
+# Tactical
+@export_range(3.0, 15.0) var bound_length := 8.0
+@export_range(1.5, 6.0) var formation_spacing := 3.0
+@export_range(0.0, 1.0) var aggression := 0.5
+@export_range(0.0, 1.0) var suppress_bias := 0.5
+@export_range(1.0, 8.0) var peel_threshold := 4.0
+@export_range(0.0, 1.0) var abort_casualty_ratio := 0.75
+
+# Skill utilities
+@export_range(0.0, 3.0) var u_flash := 1.0
+@export_range(0.0, 3.0) var u_frag := 1.0
+@export_range(0.0, 3.0) var u_smoke := 1.0
+@export_range(4.0, 20.0) var frag_min_targets_x2 := 4.0
+@export_range(0.0, 1.0) var stealth_patience := 0.6
+
+# Targeting
+@export_range(0.0, 3.0) var prio_officer := 1.5
+@export_range(0.0, 3.0) var prio_threat_ally := 2.0
+
+const GENES: Array = [
+	["w_stealth", 0.0, 5.0],
+	["w_risk", 0.0, 5.0],
+	["w_time", 0.0, 5.0],
+	["w_obj", 0.0, 5.0],
+	["bound_length", 3.0, 15.0],
+	["formation_spacing", 1.5, 6.0],
+	["aggression", 0.0, 1.0],
+	["suppress_bias", 0.0, 1.0],
+	["peel_threshold", 1.0, 8.0],
+	["abort_casualty_ratio", 0.0, 1.0],
+	["u_flash", 0.0, 3.0],
+	["u_frag", 0.0, 3.0],
+	["u_smoke", 0.0, 3.0],
+	["frag_min_targets_x2", 4.0, 20.0],
+	["stealth_patience", 0.0, 1.0],
+	["prio_officer", 0.0, 3.0],
+	["prio_threat_ally", 0.0, 3.0],
+]
+
+
+static func dim() -> int:
+	return GENES.size()
+
+
+func to_vector() -> PackedFloat32Array:
+	var v := PackedFloat32Array()
+	v.resize(GENES.size())
+	for i in GENES.size():
+		var g: Array = GENES[i]
+		var val := float(get(g[0]))
+		var lo := float(g[1])
+		var hi := float(g[2])
+		v[i] = clampf((val - lo) / (hi - lo), 0.0, 1.0)
+	return v
+
+
+static func from_vector(v: PackedFloat32Array) -> SwatDoctrine:
+	var d := SwatDoctrine.new()
+	var n := mini(v.size(), GENES.size())
+	for i in n:
+		var g: Array = GENES[i]
+		var lo := float(g[1])
+		var hi := float(g[2])
+		var x := clampf(v[i], 0.0, 1.0)
+		d.set(g[0], lerpf(lo, hi, x))
+	return d
+
+
+func planner_weights() -> Dictionary:
+	return {
+		"w_stealth": w_stealth,
+		"w_risk": w_risk,
+		"w_time": w_time,
+		"w_obj": w_obj,
+	}
+
+
+func skill_weights() -> Dictionary:
+	return {
+		"frag_bias": u_frag * 0.6,
+		"smoke_bias": u_smoke * 0.5,
+		"flash_bias": u_flash * 0.7,
+	}
+
+
+static func compute_fitness(res: Dictionary) -> float:
+	var win := 1.0 if bool(res.get("win", false)) else 0.0
+	var kia := float(res.get("swat_kia", 0))
+	var wia := float(res.get("swat_wia", 0))
+	var ek := float(res.get("enemy_killed", 0))
+	var es := float(res.get("enemy_surrendered", 0))
+	var dur := float(res.get("duration", 0.0))
+	var det := float(res.get("detected_at", 0.0))
+	var cap := maxf(1.0, float(res.get("time_limit", 240.0)))
+	return (
+		100.0 * win
+		- 25.0 * kia
+		- 8.0 * wia
+		+ 0.5 * (ek + 1.5 * es)
+		- 0.05 * dur
+		+ 10.0 * (det / cap)
+	)

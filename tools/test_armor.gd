@@ -54,6 +54,7 @@ func _chest_samples(b: SquadBot, pen: float, n: int = SAMPLES) -> int:
 	for _i in n:
 		b.torso_plate_left = 3
 		b.torso_hits = 0
+		b.hp = b.max_hp
 		b.bleeding = false
 		b.bleed_timer = 0.0
 		var before := b.torso_plate_left
@@ -209,10 +210,12 @@ func _run() -> void:
 	for _i in 1000:
 		target.torso_plate_left = 3
 		target.torso_hits = 0
+		target.hp = target.max_hp
 		target.take_anatomical_hit(AnatomicalHitbox.BodyPart.TORSO, target.global_position, Vector3(0, 0, 1), null, 0.6)
 		front += 1 if target.torso_plate_left < 3 else 0
 		target.torso_plate_left = 3
 		target.torso_hits = 0
+		target.hp = target.max_hp
 		target.take_anatomical_hit(AnatomicalHitbox.BodyPart.TORSO, target.global_position, Vector3(0, 0, -1), null, 0.6)
 		rear += 1 if target.torso_plate_left < 3 else 0
 	target.torso_hits = 0
@@ -233,11 +236,13 @@ func _run() -> void:
 		var all_bleed := true
 		for pen in [0.0, 0.05, 0.25, 0.60, 0.75]:
 			cons.torso_hits = 0
+			cons.hp = cons.max_hp
 			cons.bleeding = false
 			cons.torso_plate_left = int(cons.torso_plate_left)
 			cons.take_anatomical_hit(AnatomicalHitbox.BodyPart.TORSO, cons.global_position, Vector3(0, 0, 1), null, pen)
 			all_bleed = all_bleed and cons.bleeding and cons.torso_hits == 1
 			cons.torso_hits = 0
+			cons.hp = cons.max_hp
 			cons.bleeding = false
 		_ok(cons.torso_plate_left == 0 and all_bleed, "conscript first chest hit did not always bleed (plates %d)" % cons.torso_plate_left)
 

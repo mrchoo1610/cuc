@@ -9,12 +9,14 @@ enum Kind {
 	BLEED,
 	HEADSHOT,
 	FLASHBANG,
+	EXPLOSION,
 }
 
 var _lifetime := 0.35
 var _age := 0.0
 var _particles: Array[Dictionary] = []
 var _flash_mesh: MeshInstance3D = null
+var _ring_mesh: MeshInstance3D = null
 var _fx_scale := 1.0 # muzzle flash size multiplier (suppressed weapons use 0.3)
 
 
@@ -80,6 +82,14 @@ func _setup(normal: Vector3, kind: Kind, accent: Color) -> void:
 			spark_color = Color(0.85, 0.96, 1.0)
 			size = 0.14
 			_create_flash(1.35, Color(0.95, 0.99, 1.0))
+		Kind.EXPLOSION:
+			_lifetime = 0.65
+			count = 24
+			base_speed = 14.0
+			spark_color = Color(1.0, 0.55, 0.14)
+			size = 0.17
+			_create_flash(1.95, Color(1.0, 0.42, 0.10))
+			_create_shockwave_ring(Color(1.0, 0.68, 0.25, 0.72))
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -122,6 +132,24 @@ func _create_flash(radius: float, color: Color) -> void:
 	add_child(_flash_mesh)
 
 
+func _create_shockwave_ring(color: Color) -> void:
+	_ring_mesh = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.85
+	torus.outer_radius = 1.05
+	torus.rings = 16
+	torus.ring_segments = 6
+	_ring_mesh.mesh = torus
+	_ring_mesh.position = Vector3(0.0, 0.15, 0.0)
+	_ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	_ring_mesh.material_override = mat
+	add_child(_ring_mesh)
+
+
 func _process(delta: float) -> void:
 	_age += delta
 	var t := clampf(_age / _lifetime, 0.0, 1.0)
@@ -132,6 +160,13 @@ func _process(delta: float) -> void:
 	if _flash_mesh:
 		var s := lerpf(1.2, 0.1, t)
 		_flash_mesh.scale = Vector3(s, s, s)
+
+	if _ring_mesh:
+		var rs := lerpf(0.6, 5.8, t)
+		_ring_mesh.scale = Vector3(rs, 0.4, rs)
+		var rmat := _ring_mesh.material_override as StandardMaterial3D
+		if rmat:
+			rmat.albedo_color.a = lerpf(0.72, 0.0, t)
 
 	for p in _particles:
 		var node: MeshInstance3D = p["node"]

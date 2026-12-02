@@ -1,0 +1,111 @@
+{
+	"avg_duration": 229.42,
+	"avg_enemy_killed": 27.2,
+	"avg_enemy_surrendered": 0.0,
+	"avg_fitness": -142.01,
+	"avg_swat_kia": 5.2,
+	"avg_swat_wia": 1.8,
+	"doctrine": "res://training/baseline_doctrine.tres",
+	"matches": [
+		{
+			"detected_at": 6.4,
+			"duration": 240.0,
+			"enemy_killed": 32.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -85.73,
+			"phase_times": {
+				"BREACH": 162.933333333335,
+				"CLEAR": 70.3999999999998,
+				"INFILTRATE": 6.13333333333333,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1000.0,
+			"swat_kia": 2.0,
+			"swat_wia": 5.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 36.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -126.74,
+			"phase_times": {
+				"BREACH": 107.733333333333,
+				"CLEAR": 125.866666666666,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1001.0,
+			"swat_kia": 5.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 187.1,
+			"enemy_killed": 22.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -198.1,
+			"phase_times": {
+				"ABORT": 10.9333333333333,
+				"BREACH": 129.066666666666,
+				"CLEAR": 40.7999999999999,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1002.0,
+			"swat_kia": 8.0,
+			"swat_wia": 0.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 26.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -114.74,
+			"phase_times": {
+				"BREACH": 136.0,
+				"CLEAR": 97.5999999999997,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1003.0,
+			"swat_kia": 4.0,
+			"swat_wia": 2.0,
+			"time_limit": 240.0,
+			"win": false
+		},
+		{
+			"detected_at": 6.2,
+			"duration": 240.0,
+			"enemy_killed": 20.0,
+			"enemy_surrendered": 0.0,
+			"fitness": -184.74,
+			"phase_times": {
+				"ABORT": 54.1333333333332,
+				"BREACH": 146.400000000001,
+				"CLEAR": 33.0666666666666,
+				"INFILTRATE": 5.86666666666667,
+				"RECON": 0.3
+			},
+			"preset": 2.0,
+			"seed": 1004.0,
+			"swat_kia": 7.0,
+			"swat_wia": 1.0,
+			"time_limit": 240.0,
+			"win": false
+		}
+	],
+	"preset": 2,
+	"seeds": 5,
+	"win_rate": 0.0
+}

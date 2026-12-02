@@ -74,6 +74,8 @@ var _spawns: Array[Dictionary] = []
 var _routes: Array[PackedVector3Array] = []
 var _insertions: Array[Dictionary] = []
 var _rooms: Array[RoomVolume] = []
+var _doors: Array[Door] = []
+var _doors_root: Node3D = null
 var _gates: Array[Dictionary] = []
 var _overwatch: Array[Vector3] = []
 var _camp_bounds := AABB()
@@ -168,6 +170,20 @@ func get_rooms() -> Array[RoomVolume]:
 	return _rooms
 
 
+func get_doors() -> Array[Door]:
+	return _doors
+
+
+func get_doors_for_room(room_id: String) -> Array[Door]:
+	var out: Array[Door] = []
+	var info: Dictionary = _room_info.get(room_id, {})
+	for di in info.get("doors", []):
+		var idx := int(di)
+		if idx >= 0 and idx < _doors.size():
+			out.append(_doors[idx])
+	return out
+
+
 func get_gates() -> Array[Dictionary]:
 	return _gates
 
@@ -212,6 +228,7 @@ func build_camp(config: CampConfig) -> void:
 	_build_hill()
 	_build_approach()
 	await _bake_navmesh()
+	_spawn_doors()
 	_prune_cover_points()
 	_plan_spawns()
 	_build_overlay()
@@ -231,6 +248,7 @@ func _ensure_ready() -> void:
 	_cover_root = _make_root("CoverPoints")
 	_roof_root = _make_root("Roofs")
 	_rooms_root = _make_root("Rooms")
+	_doors_root = _make_root("Doors")
 	_overlay_root = _make_root("Overlay")
 	_overlay_root.visible = false
 
@@ -245,13 +263,14 @@ func _make_root(node_name: String) -> Node3D:
 
 
 func _reset() -> void:
-	for root in [_geometry_root, _cover_root, _roof_root, _rooms_root, _overlay_root]:
+	for root in [_geometry_root, _cover_root, _roof_root, _rooms_root, _doors_root, _overlay_root]:
 		_clear_children(root as Node)
 	_cover_points.clear()
 	_spawns.clear()
 	_routes.clear()
 	_insertions.clear()
 	_rooms.clear()
+	_doors.clear()
 	_gates.clear()
 	_overwatch.clear()
 	_scatter_items.clear()
@@ -874,6 +893,16 @@ func _add_door(pos: Vector3, normal: Vector3) -> int:
 			var p: Vector3 = pos + normal * (s * 0.9) + lateral * (l * (DOOR_W * 0.5 + 0.6))
 			_spawn_cover(p, -normal * s, CoverPoint.CoverType.HIGH)
 	return _door_list.size() - 1
+
+
+func _spawn_doors() -> void:
+	_doors.clear()
+	for i in _door_list.size():
+		var d: Dictionary = _door_list[i]
+		var door := Door.new()
+		_doors_root.add_child(door)
+		door.setup(i, d["pos"] as Vector3, d["normal"] as Vector3, false)
+		_doors.append(door)
 
 
 func _door_points(door_idx: int) -> Array[Vector3]:

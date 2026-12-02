@@ -7,7 +7,7 @@ extends RefCounted
 ##   ARRIVED   : point reached the last waypoint -> everybody takes cover around the objective (Phase 4 replaces this by room clearing).
 ## The leader only hands out tasks (SquadBot.set_task); shooting / reload / medic stay in the bot AI. Ticked at 4 Hz by RaidManager.
 
-enum Mode { TRAVEL, BOUNDING, HOLD, ARRIVED }
+enum Mode { TRAVEL, BOUNDING, HOLD, ARRIVED, CLEARING, DRILL } # DRILL: tasks are handed out by the RaidCommander (gate assault)
 
 const WAYPOINT_REACHED := 2.5
 const COHESION_FACTOR := 2.5 # a follower farther than spacing x this from its slot makes the point wait
@@ -16,9 +16,9 @@ const COHESION_IGNORE_FOR := 20.0
 const CONTACT_FIRE_WINDOW := 3.0 # was shot at within this many seconds = contact
 const QUIET_FIRE_WINDOW := 1.0 # ... and for the "quiet" timer that returns to TRAVEL
 const QUIET_TO_TRAVEL := 6.0
-const BOUND_TIMEOUT := 8.0
-const HOLD_SWAP_TIME := 3.0 # a pair that found no cover (HOLD fallback) hands over after this long
-const OVERWATCH_READY_TIME := 1.0
+const BOUND_TIMEOUT := 7.0
+const HOLD_SWAP_TIME := 2.5 # a pair that found no cover (HOLD fallback) hands over after this long
+const OVERWATCH_READY_TIME := 0.8
 const BOUND_MIN_DIST := 3.0
 const BOUND_FORWARD_DOT := 0.3
 const BOUND_PAIR_GAP := 4.0
@@ -32,8 +32,9 @@ var members: Array[SquadBot] = []
 var route := PackedVector3Array()
 var mode: Mode = Mode.TRAVEL
 var spacing := 3.0 # doctrine.formation_spacing (Phase 5)
-var bound_length := 8.0 # doctrine.bound_length (Phase 5)
-var travel_speed := 0.6 # tactical walking pace
+var bound_length := 8.5 # doctrine.bound_length (Phase 5)
+var aggression := 0.70 # doctrine.aggression (Phase 5): scales push cadence & leap distance
+var travel_speed := 0.65 # tactical walking pace in TRAVEL
 var route_idx := 0
 var formation_type: Formation.Type = Formation.Type.WEDGE
 ## Callable(String) for mode-change log lines (RaidManager hooks it to the HUD log).
@@ -72,6 +73,9 @@ var _tick_us_max := 0
 var _tick_us_sum := 0
 var _tick_n := 0
 var _arrived_assigned := false
+var _active_drill: Drills.StackBreachDrill = null
+var _drill_enemies: Array = []
+var _finished_room: RoomVolume = null
 
 
 func setup(p_name: String, bots: Array[SquadBot], p_route: PackedVector3Array, camp: EnemyCamp, nav_map: RID) -> void:
@@ -100,6 +104,27 @@ func setup(p_name: String, bots: Array[SquadBot], p_route: PackedVector3Array, c
 		var d := Vector2(route[1].x - route[0].x, route[1].z - route[0].z)
 		if d.length_squared() > 0.01:
 			_heading = Vector3(d.x, 0.0, d.y).normalized()
+
+
+func set_route(p_route: PackedVector3Array) -> void:
+	route = p_route
+	_cum = PackedFloat32Array()
+	var acc := 0.0
+	for i in route.size():
+		if i > 0:
+			acc += Vector2(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z).length()
+		_cum.append(acc)
+	route_idx = mini(1, maxi(0, route.size() - 1))
+	_stuck_t = 0.0
+	_stuck_ref = Vector3.INF
+
+
+func apply_doctrine(d: SwatDoctrine) -> void:
+	if d == null:
+		return
+	spacing = d.formation_spacing
+	bound_length = d.bound_length
+	aggression = d.aggression
 
 
 func alive_members() -> Array[SquadBot]:
@@ -148,40 +173,148 @@ func tick(delta: float) -> void:
 	_time += delta
 	var alive := alive_members()
 	if not alive.is_empty():
-		_update_route(alive)
-		var arrived := route.size() > 0 and route_idx >= route.size()
-		var contact := _in_contact(alive)
-		var quiet_now := _is_quiet(alive)
-		if quiet_now:
-			_quiet += delta
+		if mode == Mode.CLEARING and _active_drill != null:
+			_active_drill.tick(delta, alive, _drill_enemies)
+			if _active_drill.phase == Drills.StackBreachDrill.Phase.DONE:
+				_finished_room = _active_drill.room
+				_active_drill = null
+				_enter(Mode.ARRIVED, "room cleared")
+		elif mode == Mode.DRILL:
+			_update_route(alive) # progress stats only; the commander's drill owns the tasks
 		else:
-			_quiet = 0.0
-		if mode == Mode.BOUNDING or mode == Mode.HOLD:
-			_contact_time += delta
-		if arrived and mode != Mode.ARRIVED:
-			_enter(Mode.ARRIVED, "reached objective")
-		match mode:
-			Mode.TRAVEL:
-				if contact:
-					_enter(Mode.HOLD if alive.size() == 1 else Mode.BOUNDING, "contact")
-			Mode.BOUNDING, Mode.HOLD:
-				if _quiet >= QUIET_TO_TRAVEL:
-					_enter(Mode.TRAVEL, "quiet %ds" % int(QUIET_TO_TRAVEL))
-				elif alive.size() == 1 and mode == Mode.BOUNDING:
-					_enter(Mode.HOLD, "last member")
-		match mode:
-			Mode.TRAVEL:
-				_tick_travel(alive, delta)
-			Mode.BOUNDING:
-				_tick_bounding(alive, delta)
-			Mode.HOLD:
-				_tick_hold(alive)
-			Mode.ARRIVED:
-				_tick_arrived(alive)
+			_update_route(alive)
+			var arrived := route.size() > 0 and route_idx >= route.size()
+			var contact := _in_contact(alive)
+			var quiet_now := _is_quiet(alive)
+			if quiet_now:
+				_quiet += delta
+			else:
+				_quiet = 0.0
+			if mode == Mode.BOUNDING or mode == Mode.HOLD:
+				_contact_time += delta
+			if arrived and mode != Mode.ARRIVED:
+				_enter(Mode.ARRIVED, "reached objective")
+			match mode:
+				Mode.TRAVEL:
+					if contact:
+						_enter(Mode.HOLD if alive.size() == 1 else Mode.BOUNDING, "contact")
+				Mode.BOUNDING, Mode.HOLD:
+					if _quiet >= QUIET_TO_TRAVEL:
+						_enter(Mode.TRAVEL, "quiet %ds" % int(QUIET_TO_TRAVEL))
+					elif alive.size() == 1 and mode == Mode.BOUNDING:
+						_enter(Mode.HOLD, "last member")
+			match mode:
+				Mode.TRAVEL:
+					_tick_travel(alive, delta)
+				Mode.BOUNDING:
+					_tick_bounding(alive, delta)
+				Mode.HOLD:
+					_tick_hold(alive)
+				Mode.ARRIVED:
+					_tick_arrived(alive)
 	var us := Time.get_ticks_usec() - t0
 	_tick_us_max = maxi(_tick_us_max, us)
 	_tick_us_sum += us
 	_tick_n += 1
+
+
+func is_clearing_room() -> bool:
+	return mode == Mode.CLEARING and _active_drill != null
+
+
+## Tactical Peel Back: step back 1-2 waypoints and bound the front pair toward rear cover.
+func peel_back(steps: int = 1) -> void:
+	if mode == Mode.CLEARING or route.is_empty():
+		return
+	route_idx = maxi(0, route_idx - maxi(1, steps))
+	var alive := alive_members()
+	if alive.size() < 2:
+		return
+	if _pairs[0].is_empty() and _pairs[1].is_empty():
+		_pairs = compute_pairs()
+		_paired_count = alive.size()
+	var back_pt := _snap(route[route_idx])
+	var mover: Array = _pairs[_mover]
+	var other: Array = _pairs[1 - _mover]
+	var face := -_heading
+	for raw in other:
+		var b := raw as SquadBot
+		if is_instance_valid(b) and b.is_alive():
+			var cp := _held_cover(b)
+			b.set_task(SquadBot.TaskKind.OVERWATCH, cp.global_position if cp != null else b.global_position, cp, _heading, 1.0)
+	for i in mover.size():
+		var b := mover[i] as SquadBot
+		if is_instance_valid(b) and b.is_alive():
+			var off := _heading.cross(Vector3.UP) * (float(i) * 1.6 - 0.8)
+			b.set_task(SquadBot.TaskKind.BOUND, _snap(back_pt + off), null, face, 1.0)
+	if log_cb.is_valid():
+		log_cb.call("%s: PEEL BACK -> wp %d" % [name, route_idx])
+
+
+## The RaidCommander takes over task assignment (gate assault drill). The leader stops handing out tasks until end_external().
+func begin_external(reason: String) -> void:
+	if mode == Mode.CLEARING:
+		return
+	_enter(Mode.DRILL, reason)
+
+
+func end_external(reason: String) -> void:
+	if mode == Mode.DRILL:
+		_enter(Mode.TRAVEL, reason)
+
+
+## After a new route (commander): restart from TRAVEL (contact flips it back to BOUNDING on the next tick).
+func resume_travel(reason: String) -> void:
+	if mode == Mode.CLEARING:
+		return
+	_enter(Mode.TRAVEL, reason)
+
+
+## Drop an unfinished room-clear drill (commander abort). Room claims stay with the coordinator's timeout.
+func cancel_room_clear() -> void:
+	if mode == Mode.CLEARING:
+		_active_drill = null
+		_enter(Mode.TRAVEL, "room clear cancelled")
+
+
+## Moves the living members of `other` into this team (regroup after heavy losses). `other` keeps no members.
+func absorb(other: FireteamLeader) -> void:
+	if other == null or other == self:
+		return
+	for b in other.alive_members():
+		if not members.has(b):
+			members.append(b)
+			b.fireteam = self
+	other.members.clear()
+	_paired_count = -1
+	_pairs = compute_pairs()
+	_arrived_assigned = false
+
+
+func consume_finished_room() -> RoomVolume:
+	var r := _finished_room
+	_finished_room = null
+	return r
+
+
+func start_room_clear(
+	room: RoomVolume,
+	door: Door,
+	proj_parent: Node,
+	bm: Node,
+	vfx_parent: Node,
+	coord: SquadCoordinator,
+	enemy_bots: Array,
+	all_doors: Array[Door] = []
+) -> void:
+	if room == null:
+		return
+	var alive := alive_members()
+	var center := alive[0].global_position if not alive.is_empty() else Vector3.ZERO
+	_drill_enemies = enemy_bots
+	_active_drill = Drills.StackBreachDrill.new()
+	_active_drill.setup(room, door, _nav_map, proj_parent, bm, vfx_parent, coord, center, all_doors)
+	_enter(Mode.CLEARING, "clear %s" % room.room_id)
 
 
 func _enter(new_mode: Mode, reason: String) -> void:
@@ -405,10 +538,27 @@ func _tick_bounding(alive: Array[SquadBot], delta: float) -> void:
 			if not (b as SquadBot).task_arrived():
 				mover_done = false
 				break
-	if (mover_done and _ow_ready_t >= OVERWATCH_READY_TIME) or _bound_t >= BOUND_TIMEOUT:
+	var press := _has_momentum(alive)
+	var eff_ow_ready := 0.25 if press else OVERWATCH_READY_TIME
+	var eff_timeout := 3.5 if press else BOUND_TIMEOUT
+	if (mover_done and _ow_ready_t >= eff_ow_ready) or _bound_t >= eff_timeout:
 		_mover = 1 - _mover
 		_swaps += 1
 		_assign_roles(alive)
+
+
+func _has_momentum(alive: Array[SquadBot]) -> bool:
+	if alive.size() < 2 or aggression < 0.45:
+		return false
+	var sup_sum := 0.0
+	var vis := {}
+	for b in alive:
+		sup_sum += b.suppression
+		if bool(b.get("_has_visual_los")):
+			var t = b.get("_target_enemy")
+			if t != null and is_instance_valid(t):
+				vis[t.get_instance_id()] = true
+	return (sup_sum / float(alive.size())) < 0.28 and vis.size() <= 1
 
 
 ## (Re)assign BOUND to the moving pair and OVERWATCH to the other one.
@@ -446,7 +596,8 @@ func _assign_roles(alive: Array[SquadBot]) -> void:
 				var cp := _held_cover(b)
 				b.set_task(SquadBot.TaskKind.HOLD, cp.global_position if cp != null else b.global_position, cp, heading, 1.0)
 			return
-		var target := _snap(_route_point_at(_project(center) + bound_length))
+		var eff_len := bound_length * (1.45 if _has_momentum(alive) else 1.0)
+		var target := _snap(_route_point_at(_project(center) + eff_len))
 		var right := heading.cross(Vector3.UP)
 		for i in mover.size():
 			var p := _snap(target + right * 1.8 * (float(i) - float(mover.size() - 1) * 0.5))

@@ -82,6 +82,7 @@ const WEAPON_SCENES := {
 @export var unit_model: String = "" # "swat" or "soldier" (auto by team if empty)
 @export var weapon_model: String = "" # "ar" or "smg" (auto by team if empty)
 @export var ready_hold_mode: bool = false
+var stealth_hold_fire := false
 ## "default" = original loadouts (5v5 / demo range); "raid" = SWAT use the *_raid keys of SwatClasses (set before add_child).
 @export var loadout_mode: String = "default"
 ## Dormant bots (e.g. sleeping barrack troops) skip perception/tactics until woken (gunshot, hit, radio, proximity).
@@ -152,6 +153,9 @@ var _weapon_spec: Dictionary = {}
 var _class_spec: Dictionary = {}
 
 # 1-life realistic anatomical trauma states (no HP bar)
+var max_hp := 100.0
+var hp := 100.0
+var _knockback_vel := Vector3.ZERO
 var head_hits := 0
 var torso_hits := 0
 var abdomen_hits := 0
@@ -574,6 +578,10 @@ func _release_cover_for_duty() -> void:
 func _evaluate_rout() -> void:
 	_release_cover_for_duty()
 	_duty_speed_mult = 1.0
+	if crawling:
+		# Crippled bots stay in place / take immediate nearby cover instead of crawling across the yard to HQ
+		_nav_agent.target_position = global_position
+		return
 	if garrison != null:
 		_rally_pos = garrison.get_rally_point(global_position)
 	_nav_agent.target_position = _rally_pos
@@ -1515,10 +1523,39 @@ func take_bullet_hit(_dmg: float, hit_pos: Vector3, hit_dir: Vector3, shooter: N
 			mapped = AnatomicalHitbox.BodyPart.ARM_L
 		BodyPart.LEG:
 			mapped = AnatomicalHitbox.BodyPart.LEG
-	take_anatomical_hit(mapped, hit_pos, hit_dir, shooter)
+	take_anatomical_hit(mapped, hit_pos, hit_dir, shooter, 0.0, _dmg)
 
 
-func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_dir: Vector3, shooter: Node, hit_armor_pen: float = 0.0) -> void:
+func take_explosive_damage(dmg: float, from_pos: Vector3, shooter: Node) -> void:
+	if not is_alive() or dmg <= 0.0:
+		return
+	wake()
+	_hit_flash_timer = 0.14
+	_last_attacker = shooter
+	stat_hits_taken += 1
+	if bandaging:
+		bandaging = false
+		_bandage_progress = 0.0
+	var dir := (global_position - from_pos)
+	dir.y = 0.0
+	if dir.length_squared() < 0.001:
+		dir = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	dir = dir.normalized()
+	_knockback_vel = dir * lerpf(6.5, 16.5, clampf(dmg / 95.0, 0.0, 1.0))
+	apply_suppression(clampf(dmg / 80.0, 0.35, 1.0), shooter, dir)
+	hp = maxf(0.0, hp - dmg)
+	if hp <= 0.0:
+		_last_death_cause = "FRAG"
+		_die(shooter)
+		return
+	torso_hits += 1
+	stumble_timer = maxf(stumble_timer, 0.7 if dmg >= 30.0 else 0.45)
+	if dmg >= 40.0:
+		bleeding = true
+		bleed_timer = 12.0
+
+
+func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_dir: Vector3, shooter: Node, hit_armor_pen: float = 0.0, hit_damage: float = 24.0) -> void:
 	if not is_alive():
 		return
 	wake()
@@ -1549,6 +1586,7 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 				if _animator:
 					_animator.trigger_stun()
 			else:
+				hp = 0.0
 				_last_death_cause = "HEAD"
 				if _vfx_parent:
 					ImpactVFX.spawn(_vfx_parent, hit_pos, Vector3.UP, ImpactVFX.Kind.HEADSHOT)
@@ -1577,6 +1615,13 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 				_notify_body_hit(shooter, "CHEST", "Armor plate stopped round!")
 			else:
 				torso_hits += 1
+				hp = maxf(0.0, hp - hit_damage * 1.15)
+				if hp <= 0.0 or torso_hits >= 3:
+					hp = 0.0
+					_last_death_cause = "CHEST"
+					_notify_body_hit(shooter, "CHEST", "Fatal trauma!")
+					_die(shooter)
+					return
 				if torso_hits == 1:
 					bleeding = true
 					bleed_timer = 20.0
@@ -1587,14 +1632,16 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 					bleeding = true
 					suppression = 1.0
 					_notify_body_hit(shooter, "CHEST", "Serious chest wound!")
-				else:
-					_last_death_cause = "CHEST"
-					_notify_body_hit(shooter, "CHEST", "Fatal trauma!")
-					_die(shooter)
-					return
 		AnatomicalHitbox.BodyPart.ABDOMEN:
 			part_name = "ABDOMEN"
 			abdomen_hits += 1
+			hp = maxf(0.0, hp - hit_damage * 1.0)
+			if hp <= 0.0 or abdomen_hits >= 3:
+				hp = 0.0
+				_last_death_cause = "ABDOMEN"
+				_notify_body_hit(shooter, "ABDOMEN", "Fatal internal trauma!")
+				_die(shooter)
+				return
 			if abdomen_hits == 1:
 				abdomen_injured = true
 				bleeding = true
@@ -1606,15 +1653,15 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 				bleeding = true
 				suppression = 1.0
 				_notify_body_hit(shooter, "ABDOMEN", "Serious gut wound!")
-			else:
-				_last_death_cause = "ABDOMEN"
-				_notify_body_hit(shooter, "ABDOMEN", "Fatal internal trauma!")
-				_die(shooter)
-				return
 		AnatomicalHitbox.BodyPart.ARM_R:
 			part_name = "ARM_R"
 			arm_r_hits += 1
 			arm_injured = true
+			hp = maxf(0.0, hp - hit_damage * 0.50)
+			if hp <= 0.0:
+				_last_death_cause = "ARM_R"
+				_die(shooter)
+				return
 			if arm_r_hits >= 2 or (arm_r_hits >= 1 and arm_l_hits >= 1):
 				if not disarmed:
 					disarmed = true
@@ -1627,6 +1674,11 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 			part_name = "ARM_L"
 			arm_l_hits += 1
 			arm_injured = true
+			hp = maxf(0.0, hp - hit_damage * 0.50)
+			if hp <= 0.0:
+				_last_death_cause = "ARM_L"
+				_die(shooter)
+				return
 			if arm_r_hits >= 1 and arm_l_hits >= 1:
 				if not disarmed:
 					disarmed = true
@@ -1638,6 +1690,13 @@ func take_anatomical_hit(part: AnatomicalHitbox.BodyPart, hit_pos: Vector3, hit_
 		AnatomicalHitbox.BodyPart.LEG:
 			part_name = "LEG"
 			leg_hits += 1
+			hp = maxf(0.0, hp - hit_damage * 0.70)
+			if hp <= 0.0 or leg_hits >= 4:
+				hp = 0.0
+				_last_death_cause = "LEG"
+				_notify_body_hit(shooter, "LEGS", "Fatal blood loss!")
+				_die(shooter)
+				return
 			if leg_hits <= 2:
 				stumble_timer = 0.65
 				_notify_body_hit(shooter, "LEG", "Stumbled & Limping (-65% speed)!")
@@ -1789,6 +1848,10 @@ func _physics_process(delta: float) -> void:
 func _physics_tick(delta: float) -> void:
 	if state != State.DEAD:
 		_alive_time += delta
+	if _knockback_vel.length_squared() > 0.04:
+		velocity = _knockback_vel
+		move_and_slide()
+		_knockback_vel = _knockback_vel.move_toward(Vector3.ZERO, 24.0 * delta)
 	if state == State.DEAD:
 		if _animator:
 			_animator.update(
@@ -2034,6 +2097,7 @@ func _update_bandage(delta: float) -> void:
 		bleeding = false
 		bandaging = false
 		_bandage_progress = 0.0
+		hp = minf(max_hp, hp + 20.0)
 		_notify_body_hit(self, "BANDAGE", "Bleeding stopped!")
 
 
@@ -2064,8 +2128,10 @@ func _update_medic_aid(delta: float) -> void:
 		return
 
 	_assist_target = patient
-	if _has_intel and coord:
-		coord.request_cover_fire(self, _last_known_enemy_pos, 2.5, 1.4)
+	if coord:
+		var threat_pos := _last_known_enemy_pos if _has_intel else (patient._last_known_enemy_pos if patient._has_intel else Vector3.ZERO)
+		if threat_pos != Vector3.ZERO:
+			coord.request_cover_fire(self, threat_pos, 2.5, 2.0 if _treating_ally else 1.5)
 
 	var dist := global_position.distance_to(patient.global_position)
 	if dist <= 2.2:
@@ -2420,6 +2486,8 @@ func _process_movement(_delta: float) -> void:
 				_nav_agent.set_velocity(Vector3.ZERO) # the RVO agent keeps replaying its last desired velocity otherwise
 			_face_task(_delta)
 			return
+	elif fireteam != null and task_kind == TaskKind.MOVE_TO and task_speed_mult > 1.0:
+		spd *= task_speed_mult # commander rush (gate assault): sprint even in contact
 
 	# Immediate sidestep dodge when bullets fly close (even if already near cover)
 	if _dodge_timer > 0.0 and _dodge_dir.length_squared() > 0.01:
@@ -2542,6 +2610,10 @@ func _process_combat(delta: float) -> void:
 		_update_reaction_timer()
 
 	var dist_to_threat := global_position.distance_to(_last_known_enemy_pos)
+	if stealth_hold_fire and not took_fire_recently(2.0) and dist_to_threat > 14.0:
+		var c_sync := _get_coordinator()
+		if c_sync == null or c_sync.sync_shot(self) == null:
+			return
 	# Stay ducked behind cover while bleeding or pinned so suppression drops & bandaging can run
 	if bleeding and _is_protected_from(_last_known_enemy_pos) and dist_to_threat > 5.5:
 		return
@@ -2914,6 +2986,11 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 				score += 12.0
 			if bot.role == Role.SUPPORT or bot.role == Role.MARKSMAN or bot.role == Role.MEDIC:
 				score += 9.0
+			if fireteam != null:
+				if String(bot.get_meta("profile", "")) == "officer":
+					score += 16.0
+				elif String(bot.get_meta("group", "")) == "tower":
+					score += 10.0
 		"opportunist":
 			# Breacher focuses close threats and exploits reloading, bandaging, or pinned targets.
 			score = -dist * 1.35 - (16.0 if bot.disarmed else 0.0)
@@ -2926,6 +3003,8 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 			score = -dist * 0.85 - (20.0 if bot.disarmed else 0.0)
 			if not bot.disarmed and bot.suppression < 0.55:
 				score += 10.0
+			if fireteam != null and String(bot.get_meta("group", "")) == "tower":
+				score += 12.0
 			if bot.is_in_cover:
 				score += 4.0
 			if bot.role == Role.SUPPORT or bot.role == Role.BREACHER:
@@ -2947,8 +3026,11 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 			if _enemy_pressuring_ally(bot, false):
 				score += 9.0
 	var coord := _get_coordinator()
-	if coord and coord.get_focus_target() == bot:
-		score += 8.0
+	if coord:
+		if coord.sync_shot(self) == bot:
+			score += 22.0
+		if coord.get_focus_target() == bot:
+			score += 8.0
 	if fireteam != null:
 		score += _fireteam_focus_bonus(bot)
 	return score
@@ -3361,6 +3443,8 @@ func _has_line_of_sight(other: SquadBot) -> bool:
 
 
 func _point_has_los_to(from: Vector3, to: Vector3) -> bool:
+	if SmokeGrenade.blocks_segment(from, to):
+		return false
 	ray_count += 1
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(from, to)
@@ -3447,7 +3531,10 @@ func _update_overhead_ui() -> void:
 				mark = " !"
 			elif _investigate_timer > 0.0:
 				mark = " ?"
-		var new_text := "%s%s [%s]%s\n%s%s" % [bot_name, mark, class_tag, state_txt, ammo_txt, gear_txt]
+		var hp_pct := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+		var filled := int(round(hp_pct * 8.0))
+		var hp_bar := "[%s%s] %d" % ["█".repeat(filled), "░".repeat(8 - filled), int(ceil(hp))]
+		var new_text := "%s%s [%s]%s\n%s | %s%s" % [bot_name, mark, class_tag, state_txt, hp_bar, ammo_txt, gear_txt]
 		if _status_label.text != new_text:
 			_status_label.text = new_text
 
