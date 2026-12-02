@@ -141,6 +141,7 @@ func _run() -> void:
 		elif sb.surrendered:
 			enemy_surrendered += 1
 
+	var ammo_state := {"swat": _ammo_summary(swat_bots), "enemy": _ammo_summary(enemy_bots)}
 	var enemy_total := enemy_bots.size()
 	var win := mgr.camp_neutralized or (enemy_total > 0 and float(enemy_killed + enemy_surrendered) / float(enemy_total) >= 0.90)
 	var det := sim_time
@@ -166,6 +167,7 @@ func _run() -> void:
 		"detected_at": snappedf(det, 0.1),
 		"phase_times": phase_times,
 		"metrics": raid_metrics,
+		"ammo": ammo_state,
 	}
 	result["frag_stats"] = FragGrenade.stats.duplicate()
 	result["fitness"] = snappedf(SwatDoctrine.compute_fitness(result), 0.01)
@@ -178,3 +180,32 @@ func _run() -> void:
 			f.close()
 	print("SCENARIO_JSON: ", json_str)
 	quit(0)
+
+
+## Diagnostics: ammunition state of the living, armed bots at the end of the match.
+## alive, sidearm (primary empty, pistol drawn), out (no rounds at all), primary_left (mean fraction of the primary
+## weapon's starting rounds still carried, bots on their primary only).
+func _ammo_summary(bots: Array) -> Dictionary:
+	var alive := 0
+	var sidearm := 0
+	var out := 0
+	var frac_sum := 0.0
+	var frac_n := 0
+	for raw in bots:
+		if not is_instance_valid(raw) or not (raw as SquadBot).is_alive() or (raw as SquadBot).surrendered:
+			continue
+		var b := raw as SquadBot
+		alive += 1
+		if b.out_of_ammo:
+			out += 1
+		elif b.using_sidearm:
+			sidearm += 1
+		else:
+			var spec: Dictionary = b.get("_weapon_spec")
+			var cap := float(int(spec.get("mag_size", 30)) * (int(spec.get("spare_mags", 0)) + 1))
+			var left := float(b.ammo)
+			for m in b.spare_mags:
+				left += float(m)
+			frac_sum += clampf(left / maxf(1.0, cap), 0.0, 1.5)
+			frac_n += 1
+	return {"alive": alive, "sidearm": sidearm, "out": out, "primary_left": snappedf(frac_sum / float(maxi(1, frac_n)), 0.01)}

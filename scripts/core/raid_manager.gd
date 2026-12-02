@@ -862,6 +862,8 @@ func _check_neutralized() -> void:
 
 func record_event(bot: Node, type: String, _data: Dictionary = {}) -> void:
 	_events_count[type] = int(_events_count.get(type, 0)) + 1
+	if commander != null and bot is SquadBot and (bot as SquadBot).team == 0 and (type == "ammo_shared" or type == "ammo_scavenged" or type == "ammo_scav_aborted" or type == "primary_restored"):
+		commander.metrics[type] = int(commander.metrics.get(type, 0)) + 1
 	if type == "flashbang_thrown" or type == "sidearm_drawn" or type == "surrendered" or type == "routed" or type == "rallied":
 		_log("%s: %s" % [(bot as SquadBot).bot_name if bot is SquadBot else "Unit", type])
 	if type == "surrendered":

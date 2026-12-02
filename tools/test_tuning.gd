@@ -70,7 +70,7 @@ func _run() -> void:
 	_ok(is_equal_approx(ed.elev_priority, 30.0), "elev_priority 50 clamps to 30")
 	ed.apply_overrides({"elev_suppress_time": 12})
 	_ok(is_equal_approx(ed.elev_suppress_time, 12.0), "elev_suppress_time 12 kept")
-	_ok(SwatDoctrine.dim() == 19, "dim() == 19 (got %d)" % SwatDoctrine.dim())
+	_ok(SwatDoctrine.dim() == 21, "dim() == 21 (got %d)" % SwatDoctrine.dim())
 	var ev0 := ed.to_vector()
 	var ev1 := SwatDoctrine.from_vector(ev0).to_vector()
 	var eerr := 0.0
@@ -82,6 +82,43 @@ func _run() -> void:
 	old_v.fill(0.5)
 	var od := SwatDoctrine.from_vector(old_v)
 	_ok(od.elev_priority == 0.0 and od.elev_suppress_time == 0.0, "17-element vector -> new genes 0")
+
+	print("== ammo logistics (P9.14)")
+	_ok(AmmoLogistics.is_low(29, 30) and not AmmoLogistics.is_low(30, 30) and AmmoLogistics.is_low(0, 30), "is_low: below one full magazine")
+	_ok(AmmoLogistics.split_rounds(60, 30) == [30, 30], "split_rounds 60/30 -> [30, 30]")
+	_ok(AmmoLogistics.split_rounds(45, 30) == [30, 15], "split_rounds 45/30 -> [30, 15]")
+	_ok(AmmoLogistics.split_rounds(7, 30) == [7], "split_rounds 7/30 -> [7]")
+	_ok(AmmoLogistics.split_rounds(0, 30).is_empty() and AmmoLogistics.split_rounds(-5, 30).is_empty(), "split_rounds <= 0 -> []")
+	var dn := [
+		{"dist": 3.0, "spares": 3, "rounds": 90, "caliber_ok": true, "safe": true},
+		{"dist": 2.0, "spares": 1, "rounds": 200, "caliber_ok": true, "safe": true},
+		{"dist": 2.0, "spares": 4, "rounds": 200, "caliber_ok": false, "safe": true},
+		{"dist": 2.0, "spares": 4, "rounds": 200, "caliber_ok": true, "safe": false},
+		{"dist": 9.0, "spares": 4, "rounds": 200, "caliber_ok": true, "safe": true},
+		{"dist": 4.0, "spares": 2, "rounds": 120, "caliber_ok": true, "safe": true},
+	]
+	_ok(AmmoLogistics.pick_donor(dn, 5.0) == 5, "pick_donor: filters dist/spares/caliber/unsafe, picks most rounds")
+	_ok(AmmoLogistics.pick_donor(dn, 3.5) == 0, "pick_donor: smaller range excludes the better donor")
+	_ok(AmmoLogistics.pick_donor(dn, 1.0) == -1 and AmmoLogistics.pick_donor([], 5.0) == -1, "pick_donor: none -> -1")
+	var dt := [{"dist": 4.0, "spares": 2, "rounds": 60, "caliber_ok": true, "safe": true}, {"dist": 2.0, "spares": 2, "rounds": 60, "caliber_ok": true, "safe": true}]
+	_ok(AmmoLogistics.pick_donor(dt, 5.0) == 1, "pick_donor: tie on rounds -> nearer")
+	var cp := [
+		{"dist": 10.0, "rounds": 60, "caliber_ok": true, "claimed": false},
+		{"dist": 2.0, "rounds": 0, "caliber_ok": true, "claimed": false},
+		{"dist": 3.0, "rounds": 60, "caliber_ok": true, "claimed": true},
+		{"dist": 4.0, "rounds": 60, "caliber_ok": false, "claimed": false},
+		{"dist": 25.0, "rounds": 60, "caliber_ok": true, "claimed": false},
+		{"dist": 6.0, "rounds": 30, "caliber_ok": true, "claimed": false},
+	]
+	_ok(AmmoLogistics.pick_corpse(cp, 15.0) == 5, "pick_corpse: filters rounds/claimed/caliber/dist, picks nearest")
+	_ok(AmmoLogistics.pick_corpse(cp, 5.0) == -1 and AmmoLogistics.pick_corpse([], 15.0) == -1, "pick_corpse: none -> -1")
+	var ad := SwatDoctrine.new()
+	_ok(ad.ammo_share_range == 0.0 and ad.ammo_scav_range == 0.0, "ammo genes default to 0")
+	var av := PackedFloat32Array()
+	av.resize(19)
+	av.fill(0.5)
+	var ad2 := SwatDoctrine.from_vector(av)
+	_ok(ad2.ammo_share_range == 0.0 and ad2.ammo_scav_range == 0.0, "19-element vector -> ammo genes 0")
 
 	print("== GateAssaultDrill ELEV_SUPPRESS (B3)")
 	var ph: Dictionary = Drills.GateAssaultDrill.Phase

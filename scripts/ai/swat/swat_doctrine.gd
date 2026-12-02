@@ -34,6 +34,12 @@ extends Resource
 ## Max seconds the gate drill waits for elevated threats to go quiet before the smoke/rush.
 @export_range(0.0, 20.0) var elev_suppress_time := 0.0
 
+# Ammunition logistics (Phase 9 P9.14); 0 = off.
+## Max distance (m) to a teammate who hands over a spare magazine when this bot is low on ammo.
+@export_range(0.0, 8.0) var ammo_share_range := 0.0
+## Max distance (m) to a dead teammate whose magazines a low-ammo bot goes to collect.
+@export_range(0.0, 20.0) var ammo_scav_range := 0.0
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -54,6 +60,8 @@ const GENES: Array = [
 	["prio_threat_ally", 0.0, 3.0],
 	["elev_priority", 0.0, 30.0],
 	["elev_suppress_time", 0.0, 20.0],
+	["ammo_share_range", 0.0, 8.0],
+	["ammo_scav_range", 0.0, 20.0],
 ]
 
 

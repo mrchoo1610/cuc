@@ -348,6 +348,18 @@ const FOCUS_SUPPORT_MG := 6.0
 const ELEV_Y := 2.5
 ## Extra score for visible elevated enemies (SwatDoctrine.elev_priority); 0 = off.
 var elev_priority := 0.0
+# --- Ammunition logistics (P9.14, AmmoLogistics). Both ranges 0 = off (SwatDoctrine genes). ---
+var ammo_share_range := 0.0
+var ammo_scav_range := 0.0
+var _primary_model := "" ## primary weapon kind, set once (stays while the sidearm is drawn)
+var _sidearm_store: Array = [] ## [ammo, spare_mags] of the pistol while the primary is restored
+var _ammo_check_t := 0.0
+var _ammo_busy_t := 0.0 ## > 0: handing over / receiving a magazine, no firing
+var _ammo_cd := 0.0
+var _scav_target: SquadBot = null
+var _scav_t := 0.0
+var _scav_loot_t := 0.0
+var scav_claimed_by: SquadBot = null ## set on a corpse another bot is walking to
 var fireteam: FireteamLeader = null
 var task_kind := TaskKind.NONE
 var task_pos := Vector3.ZERO
@@ -652,6 +664,8 @@ func set_task(kind: TaskKind, pos: Vector3, cover: CoverPoint = null, face := Ve
 	task_speed_mult = speed_mult
 	if state == State.DEAD or _nav_agent == null:
 		return
+	if _scav_target != null:
+		return # walking to a corpse: the task is restored afterwards
 	match kind:
 		TaskKind.MOVE_TO, TaskKind.FOLLOW_SLOT:
 			if _current_cover != null:
@@ -745,6 +759,9 @@ func _task_take_cover(cp: CoverPoint) -> bool:
 
 ## No intel and a fireteam task: replaces _evaluate_search_tactics() (same slot as _evaluate_duty() for the garrison).
 func _evaluate_task() -> void:
+	if _scav_target != null:
+		_task_nav_to(_scav_target.global_position)
+		return
 	match task_kind:
 		TaskKind.NONE:
 			_evaluate_search_tactics()
@@ -759,6 +776,9 @@ func _evaluate_task() -> void:
 ## Intel and a fireteam task: shooting / reload / medic stay with _process_combat and friends; only the cover choice
 ## is dictated by the task (BOUND: go where told; OVERWATCH / HOLD: stay put, no flank / push).
 func _evaluate_task_combat() -> void:
+	if _scav_target != null:
+		_task_nav_to(_scav_target.global_position)
+		return
 	match task_kind:
 		TaskKind.MOVE_TO, TaskKind.FOLLOW_SLOT:
 			if _current_cover != null:
@@ -993,6 +1013,8 @@ func _resolve_models() -> void:
 		unit_model = "swat" if team == 0 else "soldier"
 	if weapon_model == "":
 		weapon_model = SwatClasses.default_weapon_for(Role.keys()[role], unit_model, loadout_mode)
+	if _primary_model == "" and not using_sidearm:
+		_primary_model = weapon_model
 
 
 func _apply_role_stats() -> void:
@@ -1940,6 +1962,15 @@ func _physics_tick(delta: float) -> void:
 		_burst_shots_fired = 0
 	_last_seen_timer += delta
 	_intel_age += delta
+	if fireteam != null and team == 0 and not surrendered and (ammo_share_range > 0.0 or ammo_scav_range > 0.0):
+		_ammo_busy_t = maxf(0.0, _ammo_busy_t - delta)
+		_ammo_cd = maxf(0.0, _ammo_cd - delta)
+		_ammo_check_t -= delta
+		if _ammo_check_t <= 0.0:
+			_ammo_check_t = AmmoLogistics.CHECK_INTERVAL
+			_ammo_logistics_check()
+		if _scav_target != null:
+			_scav_tick(delta)
 	_alert_timer = maxf(0.0, _alert_timer - delta)
 	_radio_cd = maxf(0.0, _radio_cd - delta)
 	if not is_in_cover and _current_cover != null and is_instance_valid(_current_cover):
@@ -2522,6 +2553,12 @@ func _process_movement(_delta: float) -> void:
 		move_and_slide()
 		return
 
+	if _scav_target != null and _scav_dist() <= AmmoLogistics.ARRIVE_DIST:
+		velocity = Vector3.ZERO # looting the corpse
+		if _nav_agent.avoidance_enabled:
+			_nav_agent.set_velocity(Vector3.ZERO)
+		return
+
 	if _assist_target == null and _current_cover and is_instance_valid(_current_cover):
 		var cover_pos := _current_cover.global_position
 		var tangent := _current_cover.protection_dir.cross(Vector3.UP).normalized()
@@ -2620,6 +2657,8 @@ func _process_combat(delta: float) -> void:
 			state = State.COMBAT_COVER if is_in_cover else State.SEEK_COVER
 		return
 
+	if _ammo_busy_t > 0.0:
+		return # handing over / receiving a magazine
 	if out_of_ammo:
 		return
 	if ammo <= 0:
@@ -2843,11 +2882,178 @@ func _finish_reload() -> void:
 		ammo = fresh
 
 
+# =================================================================================================
+# Ammunition logistics (P9.14): share a spare magazine with a teammate, or loot a dead teammate's magazines
+# =================================================================================================
+func primary_rounds() -> int:
+	if using_sidearm or out_of_ammo:
+		return 0
+	return total_rounds()
+
+
+func primary_caliber() -> String:
+	return String(WeaponSpecs.get_spec(_primary_model).get("caliber", ""))
+
+
+## Removes and returns the fullest spare magazine (0 = none).
+func give_spare_mag() -> int:
+	if spare_mags.is_empty():
+		return 0
+	var bi := 0
+	for i in spare_mags.size():
+		if spare_mags[i] > spare_mags[bi]:
+			bi = i
+	var n := spare_mags[bi]
+	spare_mags.remove_at(bi)
+	return n
+
+
+func receive_rounds(n: int) -> void:
+	if n <= 0:
+		return
+	if using_sidearm or out_of_ammo:
+		_restore_primary()
+	spare_mags.append_array(AmmoLogistics.split_rounds(n, mag_size))
+	out_of_ammo = false
+
+
+## Back to the primary weapon (empty; the new rounds are loaded by the normal reload). The pistol leftovers are stored.
+func _restore_primary() -> void:
+	_sidearm_store = [ammo, spare_mags.duplicate()]
+	weapon_model = _primary_model
+	using_sidearm = false
+	out_of_ammo = false
+	_apply_weapon_stats()
+	mag_size = WeaponSpecs.mag_capacity(_primary_model, role == Role.SUPPORT)
+	ammo = 0
+	spare_mags.clear()
+	_attach_weapon_model(_primary_model)
+	_burst_remaining = 0
+	_log_event("primary_restored", {})
+	_update_overhead_ui()
+
+
+func ammo_safe() -> bool:
+	return state != State.RELOADING and not _has_visual_los and suppression < AmmoLogistics.SAFE_SUPPRESSION and not took_fire_recently(AmmoLogistics.SAFE_FIRE_WINDOW)
+
+
+func _scav_dist() -> float:
+	if _scav_target == null or not is_instance_valid(_scav_target):
+		return INF
+	return Vector2(global_position.x - _scav_target.global_position.x, global_position.z - _scav_target.global_position.z).length()
+
+
+func _ammo_logistics_check() -> void:
+	if _scav_target != null or _ammo_cd > 0.0 or state == State.DEAD or _primary_model == "":
+		return
+	var primary_mag := WeaponSpecs.mag_capacity(_primary_model, role == Role.SUPPORT)
+	if not AmmoLogistics.is_low(primary_rounds(), primary_mag) or not ammo_safe():
+		return
+	var my_cal := primary_caliber()
+	if ammo_share_range > 0.0:
+		var bots: Array[SquadBot] = []
+		var cands: Array = []
+		for n in get_tree().get_nodes_in_group("squad_bots"):
+			var o := n as SquadBot
+			if o == null or o == self or o.team != team or not o.is_alive() or o.using_sidearm or o.out_of_ammo:
+				continue
+			bots.append(o)
+			cands.append({
+				"dist": Vector2(global_position.x - o.global_position.x, global_position.z - o.global_position.z).length(),
+				"spares": o.spare_mags.size(), "rounds": o.primary_rounds(),
+				"caliber_ok": o.primary_caliber() == my_cal, "safe": o.ammo_safe(),
+			})
+		var di := AmmoLogistics.pick_donor(cands, ammo_share_range)
+		if di >= 0:
+			var donor := bots[di]
+			receive_rounds(donor.give_spare_mag())
+			_ammo_busy_t = AmmoLogistics.SHARE_TIME
+			donor._ammo_busy_t = AmmoLogistics.SHARE_TIME
+			_ammo_cd = AmmoLogistics.SHARE_COOLDOWN
+			_log_event("ammo_shared", {"from": donor.bot_name})
+			return
+	if ammo_scav_range > 0.0 and not _has_intel and fireteam != null:
+		var fm := fireteam.mode
+		if fm != FireteamLeader.Mode.TRAVEL and fm != FireteamLeader.Mode.ARRIVED and fm != FireteamLeader.Mode.HOLD:
+			return
+		var corpses: Array[SquadBot] = []
+		var cc: Array = []
+		for n in get_tree().get_nodes_in_group("squad_bots"):
+			var o := n as SquadBot
+			if o == null or o == self or o.team != team or o.is_alive():
+				continue
+			var r := 0
+			if not o.using_sidearm:
+				for m in o.spare_mags:
+					r += m
+			corpses.append(o)
+			cc.append({
+				"dist": Vector2(global_position.x - o.global_position.x, global_position.z - o.global_position.z).length(),
+				"rounds": r, "caliber_ok": o.primary_caliber() == my_cal,
+				"claimed": o.scav_claimed_by != null and is_instance_valid(o.scav_claimed_by) and o.scav_claimed_by.is_alive(),
+			})
+		var ci := AmmoLogistics.pick_corpse(cc, ammo_scav_range)
+		if ci >= 0:
+			var c := corpses[ci]
+			_scav_target = c
+			c.scav_claimed_by = self
+			_scav_t = 0.0
+			_scav_loot_t = 0.0
+			if _current_cover != null:
+				_release_cover_for_duty()
+			_task_nav_to(c.global_position)
+			_log_event("scavenge_start", {})
+
+
+func _scav_tick(delta: float) -> void:
+	_scav_t += delta
+	var c := _scav_target
+	var abort := c == null or not is_instance_valid(c) or _has_visual_los or took_fire_recently(1.0) or suppression >= AmmoLogistics.SAFE_SUPPRESSION or _scav_t > AmmoLogistics.SCAV_TIMEOUT
+	if not abort and fireteam != null:
+		var fm := fireteam.mode
+		abort = fm == FireteamLeader.Mode.CLEARING or fm == FireteamLeader.Mode.DRILL or fm == FireteamLeader.Mode.BOUNDING
+	if abort:
+		_log_event("ammo_scav_aborted", {})
+		_ammo_cd = AmmoLogistics.SCAV_ABORT_COOLDOWN
+		_scav_end()
+		return
+	if _scav_dist() <= AmmoLogistics.ARRIVE_DIST:
+		_scav_loot_t += delta
+		if _scav_loot_t >= AmmoLogistics.SCAV_LOOT_TIME:
+			var n := 0
+			for m in c.spare_mags:
+				n += m
+			c.spare_mags.clear()
+			receive_rounds(n)
+			_log_event("ammo_scavenged", {"rounds": n})
+			_ammo_cd = AmmoLogistics.SHARE_COOLDOWN
+			_scav_end()
+
+
+## Ends a scavenge trip (done or aborted): frees the corpse claim and restores the fireteam task path.
+func _scav_end() -> void:
+	if _scav_target != null and is_instance_valid(_scav_target):
+		_scav_target.scav_claimed_by = null
+	_scav_target = null
+	if task_kind != TaskKind.NONE:
+		set_task(task_kind, task_pos, task_cover, task_face, task_speed_mult)
+
+
 func _switch_to_sidearm() -> void:
 	using_sidearm = true
 	weapon_model = sidearm_model
 	_apply_weapon_stats()
 	_setup_ammunition()
+	if not _sidearm_store.is_empty():
+		# pistol drawn again after a primary restore: keep what is left, no fresh pistol supply
+		ammo = int(_sidearm_store[0])
+		spare_mags.clear()
+		for m in (_sidearm_store[1] as Array):
+			spare_mags.append(int(m))
+		_sidearm_store = []
+		if total_rounds() <= 0:
+			out_of_ammo = true
+			_log_event("out_of_ammo", {})
 	_attach_weapon_model(sidearm_model)
 	_burst_remaining = 0
 	_burst_pause = maxf(_burst_pause, 0.45)

@@ -121,8 +121,12 @@ func setup(
 		var bb := _camp.get_camp_bounds()
 		_camp_rect = Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z)
 	var elev_prio := doctrine.elev_priority if doctrine != null else 0.0
+	var share_r := doctrine.ammo_share_range if doctrine != null else 0.0
+	var scav_r := doctrine.ammo_scav_range if doctrine != null else 0.0
 	for b in _alive_swat():
 		b.elev_priority = elev_prio
+		b.ammo_share_range = share_r
+		b.ammo_scav_range = scav_r
 	_initial_swat = _alive_swat().size()
 	_abort_base = _initial_swat
 	_last_alive = _initial_swat
@@ -145,6 +149,7 @@ func setup(
 		"approach_count": 0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0, "room_fail": 0,
 		"secure_count": 0, "secure_time_sum": 0.0, "secure_quiet_exit": 0, "secure_timeout": 0,
 		"elev_hold_count": 0, "elev_hold_time_sum": 0.0, "elev_hold_quiet_exit": 0, "elev_hold_timeout": 0,
+		"ammo_shared": 0, "ammo_scavenged": 0, "ammo_scav_aborted": 0, "primary_restored": 0,
 		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()

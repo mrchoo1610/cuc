@@ -1495,3 +1495,56 @@ python tools/analysis/compare_evals.py training/evals/20261202_dev_baseline.json
 | Overfit dev set do eval nhiều lần | Held-out chỉ dùng ở M3; ghi số lần dùng dev set trong tuning log |
 | Đổi cấu trúc doctrine làm đổi hành vi baseline | Eval baseline trước/sau, yêu cầu không khác biệt có ý nghĩa |
 | Training chiếm máy nhiều giờ | Chạy qua đêm; `--jobs` chừa lại ít nhất 4 luồng |
+
+## P9.14 Track đạn — A0 đo, A1 chia đạn, A2 lấy đạn đồng đội đã chết (spec 2026-12-02)
+
+*Hiện trạng (thăm dò 18 trận dev, preset 2):* SWAT còn sống cuối trận: 3/23 đang dùng súng ngắn, 2/23 hết sạch đạn, súng chính còn ≈ 1/3 cơ số; địch còn 83%.
+Code: hết băng dự phòng → `_switch_to_sidearm()` (súng ngắn, cơ số mới mỗi lần gọi) → hết nốt → `out_of_ammo = true`, ngừng bắn. Không có chia đạn, nhặt đạn hay tiếp tế. Xác bot **không** bị free (vẫn trong group `"squad_bots"`, `is_alive() == false`, giữ nguyên `spare_mags`).
+
+Mỗi cơ chế có 1 gene, **mặc định 0 = tắt** (hành vi cũ), eval riêng bằng `--set=`.
+
+### A0 — Đo (không đổi hành vi)
+1. `tools/run_scenario.gd` đã có `result["ammo"] = {"swat": {...}, "enemy": {...}}` (`alive`, `sidearm`, `out`, `primary_left`) — giữ nguyên.
+2. `tools/eval_doctrine.gd`: tổng hợp `mt["avg_swat_sidearm_end"]`, `mt["avg_swat_out_end"]` (TB trên mọi trận), `mt["avg_swat_primary_left"]` (TB trên các trận có `alive − sidearm − out > 0`), tương tự cho `enemy`. Trận thiếu key `ammo` → bỏ qua.
+3. Metrics commander (khởi tạo 0, cộng vào `count_sum` của eval): `ammo_shared`, `ammo_scavenged`, `ammo_scav_aborted`, `primary_restored`.
+   Cộng trong `RaidManager.record_event(bot, type, data)`: nếu `commander != null`, `bot is SquadBot`, `bot.team == 0` và `type` thuộc 4 tên trên → `commander.metrics[type] += 1`.
+
+### Module thuần mới: `scripts/ai/swat/ammo_logistics.gd`
+`class_name AmmoLogistics extends RefCounted`, chỉ hàm static, không truy cập scene:
+- Hằng số: `SHARE_TIME := 2.0`, `SHARE_COOLDOWN := 8.0`, `SCAV_LOOT_TIME := 2.5`, `SCAV_TIMEOUT := 15.0`, `SCAV_ABORT_COOLDOWN := 6.0`, `CHECK_INTERVAL := 1.0`, `SAFE_SUPPRESSION := 0.4`, `SAFE_FIRE_WINDOW := 2.0`, `ARRIVE_DIST := 1.2`.
+- `static func is_low(primary_rounds: int, mag_size: int) -> bool` → `primary_rounds < mag_size` (ít hơn 1 băng đầy, kể cả băng trong súng).
+- `static func split_rounds(rounds: int, mag_size: int) -> Array[int]` → chia thành các băng ≤ `mag_size` (60, 30 → [30, 30]; 45, 30 → [30, 15]; 7, 30 → [7]; ≤ 0 → []).
+- `static func pick_donor(cands: Array, max_d: float) -> int`: `cands = [{"dist": float, "spares": int, "rounds": int, "caliber_ok": bool, "safe": bool}]`; hợp lệ khi `dist <= max_d`, `spares >= 2`, `caliber_ok`, `safe`; chọn `rounds` lớn nhất (hòa → gần hơn); không có → −1.
+- `static func pick_corpse(cands: Array, max_d: float) -> int`: `cands = [{"dist": float, "rounds": int, "caliber_ok": bool, "claimed": bool}]`; hợp lệ khi `dist <= max_d`, `rounds > 0`, `caliber_ok`, không `claimed`; chọn gần nhất; không có → −1.
+
+### Gene (`swat_doctrine.gd`, nối cuối `GENES`, mặc định 0)
+`ammo_share_range` 0–8 (m), `ammo_scav_range` 0–20 (m). `RaidCommander.setup()` gán cho mọi SWAT bot (giống `elev_priority`).
+
+### Phía bot (`squad_bot.gd`)
+1. State mới: `var ammo_share_range := 0.0`, `var ammo_scav_range := 0.0`, `var _primary_model := ""`, `var _sidearm_store: Array = []` (`[ammo, spare_mags.duplicate()]` của súng ngắn khi cất đi), `_ammo_check_t`, `_ammo_busy_t`, `_ammo_cd`, `var _scav_target: SquadBot = null`, `_scav_t`, `_scav_loot_t`, `var scav_claimed_by: SquadBot = null` (trên xác).
+2. `_primary_model`: gán = `weapon_model` ở nơi vũ khí chính được chọn/thiết lập lần đầu (trước khi có thể rút súng ngắn); không đổi khi rút súng ngắn.
+3. `func primary_rounds() -> int`: 0 nếu `using_sidearm` hoặc `out_of_ammo`, ngược lại `total_rounds()`. `func primary_caliber() -> String`: `WeaponSpecs.get_spec(_primary_model).get("caliber", "")`.
+4. `func give_spare_mag() -> int`: lấy ra băng dự phòng **đầy nhất**, trả số viên (không có → 0).
+5. `func receive_rounds(n: int) -> void`: n ≤ 0 → bỏ qua; nếu `using_sidearm` hoặc `out_of_ammo` → `_restore_primary()`; rồi `spare_mags.append_array(AmmoLogistics.split_rounds(n, mag_size))`, `out_of_ammo = false`. Súng rỗng tự nạp ở `_process_combat` (`ammo <= 0 → _start_reload`).
+6. `func _restore_primary()`: lưu `_sidearm_store = [ammo, spare_mags.duplicate()]`; `weapon_model = _primary_model`; `using_sidearm = false`; `out_of_ammo = false`; `_apply_weapon_stats()`; `mag_size = WeaponSpecs.mag_capacity(_primary_model, role == Role.SUPPORT)`; `ammo = 0`; `spare_mags.clear()`; `_attach_weapon_model(_primary_model)`; `_burst_remaining = 0`; `_log_event("primary_restored", {})`; `_update_overhead_ui()`.
+7. `_switch_to_sidearm()`: sau `_setup_ammunition()`, nếu `_sidearm_store` khác rỗng → khôi phục `ammo`, `spare_mags` từ đó (không cấp cơ số mới lần 2); nếu tổng = 0 → `out_of_ammo = true` và log `out_of_ammo`.
+8. `func ammo_safe() -> bool`: `state != State.RELOADING and not _has_visual_los and suppression < SAFE_SUPPRESSION and not took_fire_recently(SAFE_FIRE_WINDOW)`.
+9. Mỗi physics tick, chỉ khi `fireteam != null and team == 0 and is_alive() and not surrendered` và (`ammo_share_range > 0` hoặc `ammo_scav_range > 0`): giảm `_ammo_busy_t`, `_ammo_cd`; `_ammo_check_t -= delta`, ≤ 0 → đặt lại `CHECK_INTERVAL` và gọi `_ammo_logistics_check()`; nếu `_scav_target != null` → `_scav_tick(delta)` mỗi tick.
+10. `_ammo_logistics_check()` — bỏ qua nếu `_scav_target != null`, `_ammo_cd > 0`, không `is_low(primary_rounds(), primary_mag)` (`primary_mag = WeaponSpecs.mag_capacity(_primary_model, role == Role.SUPPORT)`), hoặc không `ammo_safe()`:
+    - **A1** (nếu `ammo_share_range > 0`): ứng viên = bot trong group `"squad_bots"` cùng `team`, sống, khác self, không `using_sidearm`/`out_of_ammo`; `dist` 2D; `spares = spare_mags.size()`; `rounds = primary_rounds()`; `caliber_ok = primary_caliber() == self.primary_caliber()`; `safe = ammo_safe()`. `pick_donor(..., ammo_share_range)` ≥ 0 → `receive_rounds(donor.give_spare_mag())`; `_ammo_busy_t = donor._ammo_busy_t = SHARE_TIME`; `_ammo_cd = SHARE_COOLDOWN`; `_log_event("ammo_shared", {"from": donor.bot_name})`; return.
+    - **A2** (nếu `ammo_scav_range > 0`, `not _has_intel`, `fireteam.mode` ∈ {TRAVEL, ARRIVED, HOLD}): ứng viên = bot trong group cùng `team`, `not is_alive()`; `rounds` = tổng `spare_mags` nếu xác **không** `using_sidearm`, ngược lại 0; `caliber_ok` so `primary_caliber()`; `claimed = scav_claimed_by != null and is_instance_valid(scav_claimed_by) and scav_claimed_by.is_alive()`. `pick_corpse(..., ammo_scav_range)` ≥ 0 → `_scav_target = xác`, `xác.scav_claimed_by = self`, `_scav_t = 0`, `_scav_loot_t = 0`, `_release_cover_for_duty()` nếu có cover, `_task_nav_to(xác.global_position)`, `_log_event("scavenge_start", {})`.
+11. `_scav_tick(delta)`: `_scav_t += delta`. **Hủy** (log `"ammo_scav_aborted"`, `_ammo_cd = SCAV_ABORT_COOLDOWN`) khi: xác không hợp lệ, `_has_visual_los`, `took_fire_recently(1.0)`, `suppression >= SAFE_SUPPRESSION`, `_scav_t > SCAV_TIMEOUT`, hoặc `fireteam.mode` ∈ {CLEARING, DRILL, BOUNDING}. Khi cách xác ≤ `ARRIVE_DIST` (2D): `_scav_loot_t += delta`; ≥ `SCAV_LOOT_TIME` → `n` = tổng `xác.spare_mags`; `xác.spare_mags.clear()`; `receive_rounds(n)`; `_log_event("ammo_scavenged", {"rounds": n})`; `_ammo_cd = SHARE_COOLDOWN`. Kết thúc hoặc hủy đều: `xác.scav_claimed_by = null` (nếu hợp lệ), `_scav_target = null`, rồi gọi lại `set_task(task_kind, task_pos, task_cover, task_face, task_speed_mult)` nếu `task_kind != NONE` để khôi phục đường đi.
+12. Điều hướng khi đang scavenge (`_scav_target != null`):
+    - `set_task()`: vẫn lưu các trường task nhưng **không** đổi nav/cover (return sau khi lưu).
+    - `_evaluate_task()` và `_evaluate_task_combat()`: đầu hàm, nếu đang scavenge → `_task_nav_to(_scav_target.global_position)` và return.
+    - `_process_movement()`: nếu đang scavenge và cách xác ≤ `ARRIVE_DIST` → `velocity = ZERO` (và `_nav_agent.set_velocity(ZERO)` nếu avoidance) rồi return (đặt sau khối dodge).
+13. `_process_combat()`: sau khối `State.RELOADING`, nếu `_ammo_busy_t > 0` → return (đang trao/nhận băng thì không bắn).
+
+### Test (`tools/test_tuning.gd`, phần "== ammo logistics")
+`is_low`; `split_rounds` (60/30, 45/30, 7/30, 0); `pick_donor` (lọc dist, spares < 2, caliber, unsafe; chọn rounds lớn nhất; rỗng → −1); `pick_corpse` (lọc dist, rounds 0, claimed, caliber; chọn gần nhất); gene mới mặc định 0, `dim()` = 21, `from_vector` với vector 19 phần tử → 2 gene mới = 0.
+
+### Kiểm chứng (Opus)
+Mốc mới cùng code (gene = 0) để có số đo `ammo`. A1: `--set=ammo_share_range:5`. A2: `--set=ammo_scav_range:15`.
+Chẩn đoán kỳ vọng: `ammo_shared` / `ammo_scavenged` > 0; `swat_sidearm_end` + `swat_out_end` giảm; `swat_primary_left` tăng. Quyết định theo P9.2; gene được giữ → `baseline_doctrine.tres`.
+
+*Kết quả (2026-12-02): **BỎ / không kết luận cả A1 và A2** (gene giữ mặc định 0).* Mỗi cơ chế chỉ kích hoạt ≈ 2 lần / 60 trận vì SWAT thường chết trước khi cạn đạn; chênh lệch fitness/win nằm trong nhiễu. Chi tiết: `docs/tuning-log.md`.

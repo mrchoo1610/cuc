@@ -117,7 +117,12 @@ func _run() -> void:
 		"approach_count": 0.0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0.0, "room_fail": 0.0,
 		"secure_count": 0.0, "secure_time_sum": 0.0, "secure_quiet_exit": 0.0, "secure_timeout": 0.0,
 		"elev_hold_count": 0.0, "elev_hold_time_sum": 0.0, "elev_hold_quiet_exit": 0.0, "elev_hold_timeout": 0.0,
-		"swat_shots": 0.0, "swat_hits": 0.0, "swat_shots_ge30": 0.0, "swat_hits_ge30": 0.0, "enemy_shots": 0.0, "enemy_hits": 0.0}
+		"swat_shots": 0.0, "swat_hits": 0.0, "swat_shots_ge30": 0.0, "swat_hits_ge30": 0.0, "enemy_shots": 0.0, "enemy_hits": 0.0,
+		"ammo_shared": 0.0, "ammo_scavenged": 0.0, "ammo_scav_aborted": 0.0, "primary_restored": 0.0}
+	# Ammo diagnostics (run_scenario "ammo" block): sums of sidearm / out over all matches, primary_left over matches with bots on their primary
+	var ammo_sum := {}
+	for side in ["swat", "enemy"]:
+		ammo_sum[side] = {"n": 0, "sidearm": 0.0, "out": 0.0, "pl_n": 0, "pl": 0.0}
 	var kia_phase := {}
 
 	for t in tasks:
@@ -145,6 +150,21 @@ func _run() -> void:
 						reach_sum[k] = float(reach_sum[k]) + tv
 				for k in count_sum:
 					count_sum[k] = float(count_sum[k]) + float(m.get(k, 0))
+				var am = d.get("ammo", null)
+				if am is Dictionary:
+					for side in ["swat", "enemy"]:
+						var sd = (am as Dictionary).get(side, null)
+						if sd is Dictionary:
+							var a: Dictionary = ammo_sum[side]
+							var s_alive := int((sd as Dictionary).get("alive", 0))
+							var s_side := int((sd as Dictionary).get("sidearm", 0))
+							var s_out := int((sd as Dictionary).get("out", 0))
+							a["n"] = int(a["n"]) + 1
+							a["sidearm"] = float(a["sidearm"]) + float(s_side)
+							a["out"] = float(a["out"]) + float(s_out)
+							if s_alive - s_side - s_out > 0:
+								a["pl_n"] = int(a["pl_n"]) + 1
+								a["pl"] = float(a["pl"]) + float((sd as Dictionary).get("primary_left", 0.0))
 				var kbp: Dictionary = m.get("kia_by_phase", {})
 				for k in kbp:
 					kia_phase[k] = float(kia_phase.get(k, 0.0)) + float(kbp[k])
@@ -180,6 +200,13 @@ func _run() -> void:
 			mt[side + "_hit_rate"] = float(count_sum[side + "_hits"]) / float(count_sum[side + "_shots"])
 	if float(count_sum["swat_shots_ge30"]) > 0.0:
 		mt["swat_hit_rate_ge30"] = float(count_sum["swat_hits_ge30"]) / float(count_sum["swat_shots_ge30"])
+	for side in ["swat", "enemy"]:
+		var a: Dictionary = ammo_sum[side]
+		if int(a["n"]) > 0:
+			mt["avg_%s_sidearm_end" % side] = float(a["sidearm"]) / float(a["n"])
+			mt["avg_%s_out_end" % side] = float(a["out"]) / float(a["n"])
+		if int(a["pl_n"]) > 0:
+			mt["avg_%s_primary_left" % side] = float(a["pl"]) / float(a["pl_n"])
 	for k in kia_phase:
 		kia_phase[k] = float(kia_phase[k]) / nn
 	mt["avg_kia_by_phase"] = kia_phase
