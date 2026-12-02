@@ -141,6 +141,7 @@ func setup(
 		"gate_assaults": 0, "gate_success": 0, "gate_fail": 0, "aborts": 0, "regroups": 0, "kia_by_phase": {},
 		"approach_count": 0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0, "room_fail": 0,
 		"secure_count": 0, "secure_time_sum": 0.0, "secure_quiet_exit": 0, "secure_timeout": 0,
+		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()
 	_fail_noted.clear()

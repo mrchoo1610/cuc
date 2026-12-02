@@ -123,6 +123,8 @@ var plate_rating := ArmorProfiles.LEGACY_PLATE_RATING
 var spread_mult := 1.0
 var reaction_min := 0.0
 var reaction_max := 0.0
+## Phase 9 S1: trained recoil control, multiplier on the per-round burst bloom (1 = untrained).
+var recoil_ctrl := 1.0
 var has_ap_rounds := false
 ## Phase 9 E2: blind fire. Rate (starts / s) at which a pinned garrison bot holds its weapon over / around cover and
 ## sprays at the last known threat without looking (from the armour profile; 0 = never, SWAT / veterans).
@@ -1053,6 +1055,7 @@ func _apply_armor_profile() -> void:
 	reaction_max = 0.0
 	has_ap_rounds = false
 	blind_fire_rate = 0.0
+	recoil_ctrl = 1.0
 	if armor_profile == "":
 		return
 	var prof := ArmorProfiles.get_profile(armor_profile)
@@ -1072,6 +1075,7 @@ func _apply_armor_profile() -> void:
 	var ap_chance := float(prof.get("ap_rounds_chance", 0.0))
 	has_ap_rounds = ap_chance >= 1.0 or (ap_chance > 0.0 and randf() < ap_chance)
 	blind_fire_rate = float(prof.get("blind_fire_rate", 0.0))
+	recoil_ctrl = clampf(float(prof.get("recoil_ctrl", 1.0)), 0.2, 1.5)
 
 
 ## Re-applies class/profile stats after armor_profile was changed on a live bot (tools / 5v5 experiments).
@@ -2857,7 +2861,7 @@ func _fire_one_round(aim_pos: Vector3, direct_los: bool, origin_override := Vect
 	# Stochastic spread: moving, suppression, burst bloom, arm injury, and bleedout increase spread
 	var move_pen := move_spread_penalty if velocity.length() > 0.6 else 0.0
 	var supp_pen := suppression * 0.055
-	var burst_pen := float(_burst_shots_fired) * 0.013
+	var burst_pen := float(_burst_shots_fired) * 0.013 * recoil_ctrl
 	var blind_pen := 0.030 if not direct_los else 0.0
 	var cover_pen := 0.014 if (_target_enemy and _target_enemy.is_in_cover) else 0.0
 	var arm_mult := 2.0 if arm_injured else 1.0

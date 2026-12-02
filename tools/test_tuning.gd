@@ -57,6 +57,12 @@ func _run() -> void:
 		max_err = maxf(max_err, absf(v0[i] - v1[i]))
 	_ok(max_err < 1e-5, "round-trip error %.8f < 1e-5" % max_err)
 
+	print("== SWAT skill profile (S1)")
+	var sw := ArmorProfiles.get_profile("swat_marksman")
+	_ok(float(sw.get("recoil_ctrl", 1.0)) < 1.0, "SWAT profiles (inherited) have trained recoil control")
+	_ok(float(sw["spread_mult"]) < float(ArmorProfiles.get_profile("veteran")["spread_mult"]), "SWAT spread tighter than veteran")
+	_ok(not ArmorProfiles.get_profile("conscript").has("recoil_ctrl"), "enemy profiles unchanged (no recoil_ctrl)")
+
 	print("RESULT: %d checks, %d failed" % [_checks, _fails])
 	print("TEST_TUNING: %s" % ("PASS" if _fails == 0 else "FAIL"))
 	quit(0 if _fails == 0 else 1)

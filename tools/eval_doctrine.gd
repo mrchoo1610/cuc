@@ -115,7 +115,8 @@ func _run() -> void:
 	var reach_sum := {"t_gate": 0.0, "t_breach": 0.0, "t_clear": 0.0}
 	var count_sum := {"rooms_cleared": 0.0, "peel_backs": 0.0, "gate_assaults": 0.0, "gate_success": 0.0, "gate_fail": 0.0, "aborts": 0.0, "regroups": 0.0,
 		"approach_count": 0.0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0.0, "room_fail": 0.0,
-		"secure_count": 0.0, "secure_time_sum": 0.0, "secure_quiet_exit": 0.0, "secure_timeout": 0.0}
+		"secure_count": 0.0, "secure_time_sum": 0.0, "secure_quiet_exit": 0.0, "secure_timeout": 0.0,
+		"swat_shots": 0.0, "swat_hits": 0.0, "swat_shots_ge30": 0.0, "swat_hits_ge30": 0.0, "enemy_shots": 0.0, "enemy_hits": 0.0}
 	var kia_phase := {}
 
 	for t in tasks:
@@ -173,6 +174,11 @@ func _run() -> void:
 	if float(count_sum["approach_count"]) > 0.0:
 		mt["approach_dist_avg"] = float(count_sum["approach_dist_sum"]) / float(count_sum["approach_count"])
 		mt["approach_time_avg"] = float(count_sum["approach_time_sum"]) / float(count_sum["approach_count"])
+	for side in ["swat", "enemy"]:
+		if float(count_sum[side + "_shots"]) > 0.0:
+			mt[side + "_hit_rate"] = float(count_sum[side + "_hits"]) / float(count_sum[side + "_shots"])
+	if float(count_sum["swat_shots_ge30"]) > 0.0:
+		mt["swat_hit_rate_ge30"] = float(count_sum["swat_hits_ge30"]) / float(count_sum["swat_shots_ge30"])
 	for k in kia_phase:
 		kia_phase[k] = float(kia_phase[k]) / nn
 	mt["avg_kia_by_phase"] = kia_phase

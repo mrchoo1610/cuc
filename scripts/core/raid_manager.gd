@@ -787,12 +787,34 @@ func get_stalemate_level() -> float:
 	return clampf((_idle_time - STALEMATE_START) / (STALEMATE_TIMEOUT - STALEMATE_START), 0.0, 1.0)
 
 
-func record_shot(_shooter: Node) -> void:
+func record_shot(shooter: Node) -> void:
 	_shots += 1
+	if commander != null and shooter is SquadBot:
+		var sb := shooter as SquadBot
+		var tgt: Variant = sb.get("_target_enemy")
+		var d := -1.0
+		if tgt != null and is_instance_valid(tgt):
+			d = sb.global_position.distance_to((tgt as Node3D).global_position)
+		_bump_fire_metric(sb.team, "shots", d)
 
 
-func record_hit(_shooter: Node, _victim: Node) -> void:
+func record_hit(shooter: Node, victim: Node) -> void:
 	_hits += 1
+	if commander != null and shooter is SquadBot and victim is SquadBot and is_instance_valid(shooter):
+		var sb := shooter as SquadBot
+		if (victim as SquadBot).team != sb.team:
+			_bump_fire_metric(sb.team, "hits", sb.global_position.distance_to((victim as SquadBot).global_position))
+
+
+## Phase 9 G1 diagnostics: shots / enemy hits per side, and the >= 30 m subset (distance to the current target for
+## shots, to the victim for hits). Keys: swat_shots, swat_hits, swat_shots_ge30, swat_hits_ge30, enemy_shots, enemy_hits.
+func _bump_fire_metric(team_id: int, kind: String, dist: float) -> void:
+	var side := "swat" if team_id == 0 else "enemy"
+	var m := commander.metrics
+	var k := "%s_%s" % [side, kind]
+	m[k] = int(m.get(k, 0)) + 1
+	if side == "swat" and dist >= 30.0:
+		m[k + "_ge30"] = int(m.get(k + "_ge30", 0)) + 1
 
 
 func record_ricochet(_shooter: Node) -> void:
