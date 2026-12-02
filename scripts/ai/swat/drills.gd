@@ -8,14 +8,25 @@ class StackBreachDrill:
 	extends RefCounted
 
 	enum Phase { APPROACH, STACK, BREACH_FLASH, ENTER, CLEAR, DONE }
+	enum EntryTool { NONE, FLASH, FRAG }
 
 	const STACK_WAIT_MAX := 3.5
 	const BREACH_WAIT := 1.05
 	const OPEN_WAIT := 0.35
 	const CLEAR_TIMEOUT := 10.0
 	const APPROACH_SPEED := 1.2 # >1: sprint even in contact (squad_bot MOVE_TO rule)
-	const APPROACH_SMOKE_MIN_DIST := 10.0
-	const APPROACH_MAX_SMOKES := 1
+	const SCREEN_MIN_DIST := 8.0
+	const SCREEN_MAX_SMOKES := 2
+	const SCREEN_SETTLE := 1.1 # fuse 0.85 + cloud bloom
+	const APPROACH_MAX_SMOKES := 3 # total per drill (screen + re-smoke)
+	const RESMOKE_CD := 3.0
+	const RESMOKE_FIRE_WINDOW := 1.5
+	const SMOKE_PUSH := 3.0
+	const THREAT_DEDUPE := 6.0
+	const FRAG_MIN_OCCUPANTS := 2
+	## IntelMap heat: each bot with intel adds 1.2/s into the enemy cell, decay 4 %/s (steady state ~30 per bot).
+	## 4.0 ~ one bot holding intel on the room for ~3 s; the plan's 1.5 (~1.2 s) would trigger on a glimpse.
+	const FRAG_HEAT := 4.0
 	const FRAG_ENTRY_WAIT := 1.4 # frag in, wait for the blast, then enter
 
 	var room: RoomVolume = null
@@ -38,8 +49,16 @@ class StackBreachDrill:
 	var _sectors: Array[Vector3] = []
 	var approach_timeout := 14.0
 	var _approach_smoked := false
-	## Commander sets this when the camp is in combat: "frag and clear" instead of flash only.
-	var frag_entry := false
+	## Commander sets these: combat = camp alerted; intel = shared heat map; metrics = commander metrics dict (drill adds counters).
+	var combat := false
+	var intel: IntelMap = null
+	var metrics: Dictionary = {}
+	var log_cb := Callable()
+	var approach_smokes := 0
+	var _screen_t := -1.0
+	var _resmoke_cd := 0.0
+	var entry_tool: EntryTool = EntryTool.NONE
+	var _tool_chosen := false
 	var _fragged := false
 	var _frag_wait := 0.0
 
@@ -110,6 +129,11 @@ class StackBreachDrill:
 		_sectors = _compute_room_sectors(room.bounds)
 		approach_timeout = maxf(14.0, Vector2(team_pos.x - _entry_outside.x, team_pos.z - _entry_outside.z).length() / 2.2 + 6.0)
 		_approach_smoked = false
+		approach_smokes = 0
+		_screen_t = -1.0
+		_resmoke_cd = 0.0
+		entry_tool = EntryTool.NONE
+		_tool_chosen = false
 		_fragged = false
 		_frag_wait = 0.0
 		if door_b != null:
@@ -171,7 +195,15 @@ class StackBreachDrill:
 			Phase.APPROACH:
 				if not _approach_smoked:
 					_approach_smoked = true
-					_smoke_cover(members)
+					if _screen_cover(members) > 0:
+						_screen_t = SCREEN_SETTLE
+						approach_timeout += SCREEN_SETTLE
+				if _screen_t > 0.0:
+					_screen_t -= delta
+					for m_h in members:
+						m_h.set_task(SquadBot.TaskKind.HOLD, m_h.global_position, m_h.get_current_cover(), center, 0.0)
+					return
+				_try_resmoke(delta, members)
 				if dual:
 					var split := members.size() / 2
 					var sa := Formation.get_slots(Formation.Type.FILE, _snap(_entry_outside), -_entry_normal, split, 1.6)
@@ -189,6 +221,7 @@ class StackBreachDrill:
 					phase_time = 0.0
 
 			Phase.STACK:
+				_try_resmoke(delta, members)
 				var all_close := true
 				if dual:
 					var split := members.size() / 2
@@ -234,26 +267,29 @@ class StackBreachDrill:
 								})
 							else:
 								d_cur.open()
-				if not _flashed and _proj_parent != null:
-					_flashed = true
-					var flasher := _find_flasher(members)
-					if flasher != null:
-						SwatSkills.execute(SwatSkills.SkillId.FLASHBANG, {
-							"bot": flasher,
-							"target_pos": center,
-							"projectile_parent": _proj_parent,
-							"battle_manager": _bm,
-							"vfx_parent": _vfx_parent,
-						})
+				if not _tool_chosen:
+					_tool_chosen = true
+					_choose_and_throw(members, enemy_bots, center)
 				var wait_t := BREACH_WAIT if (door != null and door.is_closed()) else OPEN_WAIT
 				if phase_time >= wait_t:
 					for d_cur in [door, door_b]:
 						if d_cur != null and is_instance_valid(d_cur) and d_cur.is_closed():
 							d_cur.open()
-					if frag_entry and not _fragged:
+					if entry_tool == EntryTool.FRAG and not _fragged:
 						_fragged = true
 						if _throw_room_frag(members, center):
 							_frag_wait = FRAG_ENTRY_WAIT
+							_count("entry_frag")
+							_log_entry("frag thrown")
+						else:
+							# frag_plan unsafe / out of range: fall back to a flash (never both)
+							entry_tool = EntryTool.FLASH
+							if _throw_room_flash(members, center):
+								_count("entry_flash")
+							else:
+								entry_tool = EntryTool.NONE
+								_count("entry_none")
+							_log_entry("frag failed, fallback")
 					if _frag_wait > 0.0:
 						_frag_wait -= delta
 					else:
@@ -319,43 +355,219 @@ class StackBreachDrill:
 		return false
 
 
-	## Up to APPROACH_MAX_SMOKES smokes (distinct throwers / threats) between the team and the threats when the dash to the door is long.
-	## Returns the number of smokes thrown.
-	func _smoke_cover(members: Array[SquadBot]) -> int:
-		if _proj_parent == null or members.is_empty():
+	func _count(key: String, n := 1) -> void:
+		if metrics != null:
+			metrics[key] = int(metrics.get(key, 0)) + n
+
+
+	func _log_entry(extra := "") -> void:
+		if not log_cb.is_valid() or room == null:
+			return
+		var center := room.bounds.get_center()
+		var heat := intel.sample(center) if intel != null else 0.0
+		log_cb.call("%s entry -> %s: %s (heat=%.1f)" % [room.room_id, EntryTool.keys()[entry_tool], extra, heat])
+
+
+	## Threat positions the team knows about (own intel, not ground truth), de-duplicated in 2D.
+	static func known_threats(members: Array[SquadBot]) -> Array[Vector3]:
+		var out: Array[Vector3] = []
+		for m in members:
+			if m == null or not is_instance_valid(m) or not m.has_intel():
+				continue
+			var t := m.get_threat_pos()
+			var dup := false
+			for o in out:
+				if Vector2(o.x - t.x, o.z - t.z).length() < THREAT_DEDUPE:
+					dup = true
+					break
+			if not dup:
+				out.append(t)
+		return out
+
+
+	## Smoke point: closest point to `threat` on segment from->to (2D, y=0), pushed `push` m toward the threat.
+	static func screen_point(from: Vector3, to: Vector3, threat: Vector3, push := SMOKE_PUSH) -> Vector3:
+		var a := Vector2(from.x, from.z)
+		var b := Vector2(to.x, to.z)
+		var t := Vector2(threat.x, threat.z)
+		var ab := b - a
+		var l2 := ab.length_squared()
+		var k := 0.0
+		if l2 > 0.0001:
+			k = clampf((t - a).dot(ab) / l2, 0.0, 1.0)
+		var p := a + ab * k
+		var dir := t - p
+		if dir.length_squared() > 0.0001:
+			p += dir.normalized() * minf(push, dir.length())
+		return Vector3(p.x, 0.0, p.y)
+
+
+	## Throw one smoke at `pos` from the member with a smoke closest to it (not in `used`). Returns true on success.
+	func _throw_smoke_at(members: Array[SquadBot], pos: Vector3, used: Array[SquadBot]) -> bool:
+		if _proj_parent == null:
+			return false
+		var cands: Array[SquadBot] = []
+		for m in members:
+			if m.smokes_left > 0 and not used.has(m):
+				cands.append(m)
+		cands.sort_custom(func(a: SquadBot, b: SquadBot) -> bool:
+			return a.global_position.distance_to(pos) < b.global_position.distance_to(pos))
+		for m in cands:
+			if SwatSkills.execute(SwatSkills.SkillId.SMOKE, {
+				"bot": m,
+				"target_pos": pos,
+				"projectile_parent": _proj_parent,
+				"battle_manager": _bm,
+				"vfx_parent": _vfx_parent,
+			}):
+				used.append(m)
+				approach_smokes += 1
+				_count("room_smokes")
+				return true
+		return false
+
+
+	## SCREEN step: smoke between the team's path to the door and known threats. Returns the number thrown.
+	func _screen_cover(members: Array[SquadBot]) -> int:
+		if not combat or _proj_parent == null or members.is_empty():
 			return 0
 		var c := Vector3.ZERO
 		for m in members:
 			c += m.global_position
 		c /= float(members.size())
-		if Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length() < APPROACH_SMOKE_MIN_DIST:
+		if Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length() < SCREEN_MIN_DIST:
 			return 0
-		var mid := c.lerp(_entry_outside, 0.5)
+		var threats := known_threats(members)
 		var thrown := 0
-		var used_threats: Array[Vector3] = []
-		for m in members:
-			if thrown >= APPROACH_MAX_SMOKES:
+		var used: Array[SquadBot] = []
+		for t in threats:
+			if thrown >= SCREEN_MAX_SMOKES or approach_smokes >= APPROACH_MAX_SMOKES:
 				break
-			if m.smokes_left <= 0 or not m.has_intel():
+			var sp := screen_point(c, _entry_outside, t)
+			if _throw_smoke_at(members, sp, used):
+				thrown += 1
+				if log_cb.is_valid():
+					log_cb.call("%s SCREEN smoke at (%.0f, %.0f) vs threat (%.0f, %.0f)" % [room.room_id, sp.x, sp.z, t.x, t.z])
+		return thrown
+
+
+	## Re-smoke when a member with intel takes fire and the line to the threat is not already blocked.
+	func _try_resmoke(delta: float, members: Array[SquadBot]) -> void:
+		_resmoke_cd -= delta
+		if _resmoke_cd > 0.0 or approach_smokes >= APPROACH_MAX_SMOKES or _proj_parent == null:
+			return
+		for m in members:
+			if not m.has_intel() or not m.took_fire_recently(RESMOKE_FIRE_WINDOW):
 				continue
 			var threat := m.get_threat_pos()
+			var eye := Vector3(0.0, 1.4, 0.0)
+			if SmokeGrenade.blocks_segment(m.global_position + eye, threat + eye):
+				continue
+			var sp := screen_point(m.global_position, _entry_outside, threat)
+			_resmoke_cd = RESMOKE_CD
+			var used: Array[SquadBot] = []
+			if _throw_smoke_at(members, sp, used) and log_cb.is_valid():
+				log_cb.call("%s RESMOKE (under fire) at (%.0f, %.0f)" % [room.room_id, sp.x, sp.z])
+			return
+
+
+	func _in_room_2d(p: Vector3) -> bool:
+		var bb := room.bounds
+		return p.x >= bb.position.x - 1.0 and p.x <= bb.position.x + bb.size.x + 1.0 \
+			and p.z >= bb.position.z - 1.0 and p.z <= bb.position.z + bb.size.z + 1.0
+
+
+	## Live, not-surrendered enemies in the room that the team knows about (own intel or direct LOS).
+	func estimate_occupants(members: Array[SquadBot], enemy_bots: Array) -> int:
+		# Only what the team actually knows: enemies in the room a member can see, or distinct last-known threat
+		# positions inside the room (one per 2 m) — never a count of every enemy standing in the room.
+		var seen := 0
+		for e in enemy_bots:
+			if not is_instance_valid(e) or not e.has_method("is_alive") or not e.is_alive() or bool(e.get("surrendered")):
+				continue
+			var ep: Vector3 = (e as Node3D).global_position
+			if not room.contains_point(Vector3(ep.x, 1.0, ep.z)):
+				continue
+			for m in members:
+				if m.global_position.distance_to(ep) < 25.0 and m._point_has_los_to(m.global_position + Vector3(0.0, 1.5, 0.0), ep + Vector3(0.0, 1.2, 0.0)):
+					seen += 1
+					break
+		var reported: Array[Vector3] = []
+		for m in members:
+			if not m.has_intel() or not _in_room_2d(m.get_threat_pos()):
+				continue
+			var tp := m.get_threat_pos()
 			var dup := false
-			for t in used_threats:
-				if Vector2(t.x - threat.x, t.z - threat.z).length() < 6.0:
+			for r in reported:
+				if Vector2(r.x - tp.x, r.z - tp.z).length() < 2.0:
 					dup = true
 					break
-			if dup:
+			if not dup:
+				reported.append(tp)
+		return maxi(seen, reported.size())
+
+
+	func room_has_surrendered(enemy_bots: Array) -> bool:
+		for e in enemy_bots:
+			if not is_instance_valid(e) or not e.has_method("is_alive") or not e.is_alive():
 				continue
-			if SwatSkills.execute(SwatSkills.SkillId.SMOKE, {
-				"bot": m,
-				"target_pos": mid.lerp(threat, 0.35),
-				"projectile_parent": _proj_parent,
-				"battle_manager": _bm,
-				"vfx_parent": _vfx_parent,
-			}):
-				thrown += 1
-				used_threats.append(threat)
-		return thrown
+			if bool(e.get("surrendered")): # routing enemies are still armed: they do not rule out a frag
+				var ep: Vector3 = (e as Node3D).global_position
+				if room.contains_point(Vector3(ep.x, 1.0, ep.z)):
+					return true
+		return false
+
+
+	static func choose_entry_tool(occupants: int, heat: float, combat_on: bool, has_frag: bool, has_flash: bool, soft_targets: bool) -> EntryTool:
+		if soft_targets:
+			return EntryTool.FLASH if has_flash else EntryTool.NONE
+		if combat_on and has_frag and (occupants >= FRAG_MIN_OCCUPANTS or heat >= FRAG_HEAT):
+			return EntryTool.FRAG
+		if has_flash:
+			return EntryTool.FLASH
+		if has_frag and combat_on and occupants >= 1:
+			return EntryTool.FRAG
+		return EntryTool.NONE
+
+
+	func _choose_and_throw(members: Array[SquadBot], enemy_bots: Array, center: Vector3) -> void:
+		var has_frag := false
+		var has_flash := false
+		for m in members:
+			if m.frags_left > 0:
+				has_frag = true
+			if m.flashbangs_left > 0:
+				has_flash = true
+		var occ := estimate_occupants(members, enemy_bots)
+		var heat := intel.sample(center) if intel != null else 0.0
+		entry_tool = choose_entry_tool(occ, heat, combat, has_frag, has_flash, room_has_surrendered(enemy_bots))
+		match entry_tool:
+			EntryTool.FLASH:
+				if _throw_room_flash(members, center):
+					_count("entry_flash")
+				else:
+					entry_tool = EntryTool.NONE
+					_count("entry_none")
+			EntryTool.NONE:
+				_count("entry_none")
+		if log_cb.is_valid():
+			log_cb.call("%s entry %s: occ=%d heat=%.1f combat=%s" % [room.room_id, EntryTool.keys()[entry_tool], occ, heat, str(combat)])
+
+
+	func _throw_room_flash(members: Array[SquadBot], center: Vector3) -> bool:
+		if _proj_parent == null:
+			return false
+		var flasher := _find_flasher(members)
+		if flasher == null:
+			return false
+		_flashed = true
+		return SwatSkills.execute(SwatSkills.SkillId.FLASHBANG, {
+			"bot": flasher,
+			"target_pos": center,
+			"projectile_parent": _proj_parent,
+			"battle_manager": _bm,
+			"vfx_parent": _vfx_parent,
+		})
 
 
 	static func _find_role(members: Array[SquadBot], r: int) -> SquadBot:

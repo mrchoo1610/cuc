@@ -1035,3 +1035,164 @@ Yêu cầu chung: chạy windowed, `quit(0|1)`, in `RESULT: N checks, M failed` 
   - Hiệu năng giữ được.
   - `docs/FIRETEAM.md` có số liệu.
   - Quan sát windowed: đội di chuyển đúng đội hình (chụp 1 screenshot overlay T lưu vào `docs/img/` nếu được).
+
+---
+
+# PHASE 7 — SMOKE KHI CẮT QUA SÂN & CHỌN FLASH / FRAG KHI VÀO PHÒNG
+
+## P7.0 Hiện trạng (đo 10 trận, preset 2, seed 2000–2009, cap 240 s)
+- 0/10 thắng, SWAT KIA 6.7/8, phòng clear 1.1/11. 45/64 KIA ở CLEAR; **32/64 ở `CLEARING:APPROACH`** (cả đội đi hàng dọc
+  giữa sân tới cửa), kẻ bắn chủ yếu là địch trên mặt đất trong sân (`killer_camp_ground_*` = 46).
+- `StackBreachDrill` APPROACH: tối đa 1 smoke (`APPROACH_MAX_SMOKES`), chỉ khi khoảng cách ≥ 10 m và thành viên có intel,
+  ném 1 lần duy nhất lúc bắt đầu. Chỉ SUPPORT có smoke (2), RIFLEMAN 0.
+- BREACH_FLASH: **luôn** flash, rồi thêm frag nếu `frag_entry` (= alert ≥ 2, gần như luôn đúng) → tốn cả hai, không theo tình huống.
+
+## P7.1 Phạm vi file
+| File | Thay đổi |
+|---|---|
+| `scripts/ai/swat/drills.gd` | `StackBreachDrill`: phase con SCREEN trong APPROACH, re-smoke, `choose_entry_tool()`; bỏ "flash + frag" cố định |
+| `scripts/ai/swat/raid_commander.gd` | truyền `combat` + `intel` vào drill thay `frag_entry`; cộng metrics từ drill |
+| `scripts/ai/swat_classes.gd` | RIFLEMAN `"smokes": 0 → 1` |
+| `tools/test_room_entry.gd` (mới) | unit test các hàm thuần |
+Không đổi `SmokeGrenade`, `FragGrenade`, `SwatSkills` (chỉ gọi `SwatSkills.execute`/`can_use`).
+
+## P7.2 Smoke khi cắt qua sân (APPROACH)
+Hằng số mới trong `StackBreachDrill`:
+`SCREEN_MIN_DIST := 8.0`, `SCREEN_MAX_SMOKES := 2`, `SCREEN_SETTLE := 1.1` (s, fuse 0.85 + nở mây),
+`APPROACH_MAX_SMOKES := 3` (tổng mỗi drill), `RESMOKE_CD := 3.0`, `RESMOKE_FIRE_WINDOW := 1.5`, `SMOKE_PUSH := 3.0`, `THREAT_DEDUPE := 6.0`.
+Biến mới: `combat := false` (commander set), `intel: IntelMap = null`, `approach_smokes := 0`, `_screen_t := -1.0`, `_resmoke_cd := 0.0`.
+
+1. **Mối đe dọa đã biết** — `static func known_threats(members) -> Array[Vector3]`: `get_threat_pos()` của thành viên có
+   `has_intel()`, khử trùng lặp trong `THREAT_DEDUPE` (2D). Không dùng vị trí thật của địch (không gian lận).
+2. **Vị trí smoke** — `static func screen_point(from: Vector3, to: Vector3, threat: Vector3, push := SMOKE_PUSH) -> Vector3`:
+   điểm gần `threat` nhất trên đoạn `from→to` (2D, y = 0), đẩy thêm `push` m về phía `threat`. Thuần, có test.
+3. **SCREEN** (đầu APPROACH, một lần): nếu `combat` và khoảng cách centroid→`_entry_outside` ≥ `SCREEN_MIN_DIST` và có threat:
+   ném tối đa `SCREEN_MAX_SMOKES` (mỗi threat một quả, người ném khác nhau, ưu tiên người có smoke gần điểm ném nhất,
+   qua `SwatSkills.execute(SMOKE, …)` — nó tự kiểm tầm 3.5–22 m). Nếu ném ≥ 1: mọi thành viên `HOLD` tại chỗ
+   (`set_task(HOLD, global_position, get_current_cover(), center, 0.0)`) trong `SCREEN_SETTLE` rồi mới chạy.
+   Không có threat / không có smoke / không combat → đi ngay như cũ. `approach_timeout` cộng thêm `SCREEN_SETTLE` khi có chờ.
+   Thay thế `_smoke_cover()` cũ (xóa hoặc để nó gọi logic mới).
+4. **Re-smoke** (APPROACH và STACK, mỗi tick, khi `_resmoke_cd <= 0` và `approach_smokes < APPROACH_MAX_SMOKES`):
+   nếu có thành viên `took_fire_recently(RESMOKE_FIRE_WINDOW)` và `has_intel()` và
+   `not SmokeGrenade.blocks_segment(member_pos + 1.4y, threat + 1.4y)` → ném smoke tại
+   `screen_point(member_pos, _entry_outside, threat)` (người ném = thành viên có smoke gần nhất). Đặt `_resmoke_cd = RESMOKE_CD`.
+   Không dừng đội khi re-smoke.
+
+## P7.3 Chọn công cụ vào phòng (BREACH_FLASH)
+`enum EntryTool { NONE, FLASH, FRAG }`. Hằng số: `FRAG_MIN_OCCUPANTS := 2`, `FRAG_HEAT := 1.5`
+(ngưỡng `IntelMap.sample(center)`; subagent kiểm thang đo heat thực tế trong `intel_map.gd` và chỉnh nếu vô lý, ghi lại trong báo cáo).
+
+- `func estimate_occupants(members, enemy_bots) -> int`: số địch còn sống, **chưa đầu hàng**, nằm trong `room` mà team
+  "biết": có thành viên có `has_intel()` với `get_threat_pos()` nằm trong room (2D, nới 1 m), HOẶC thành viên có LOS tới
+  nó (`member._point_has_los_to(member_eye, enemy_pos)` nếu hàm dùng được từ ngoài; nếu không, dùng tiêu chí intel thôi).
+- `func room_has_surrendered(enemy_bots) -> bool`: có địch `surrendered` hoặc `routing` trong room.
+- `static func choose_entry_tool(occupants: int, heat: float, combat: bool, has_frag: bool, has_flash: bool, soft_targets: bool) -> EntryTool` (thuần):
+  1. `soft_targets` (đầu hàng/rout trong phòng) → FLASH nếu có, không thì NONE (không frag người đầu hàng).
+  2. `combat and has_frag and (occupants >= FRAG_MIN_OCCUPANTS or heat >= FRAG_HEAT)` → FRAG.
+  3. `has_flash` → FLASH.
+  4. `has_frag and combat and occupants >= 1` → FRAG.
+  5. còn lại → NONE.
+- Thực thi trong BREACH_FLASH: mở/breach cửa như cũ. Sau đó:
+  - FLASH: ném flash như code cũ (người có flash), vào phòng sau `wait_t` như cũ.
+  - FRAG: `_throw_room_frag()`; nếu thành công chờ `FRAG_ENTRY_WAIT`; **nếu ném thất bại** (`frag_plan` không an toàn) → fallback FLASH.
+  - NONE: vào sau `wait_t`.
+  - **Không bao giờ ném cả hai** cho cùng một lần vào.
+- Biến kết quả: `entry_tool: EntryTool` (để commander đọc), log qua commander: `"%s entry %s: %s (occ=%d heat=%.1f)"`.
+
+## P7.4 Commander
+- Thay `ft._active_drill.frag_entry = _current_alert() >= 2` bằng `combat = _current_alert() >= 2` và `intel = intel`.
+- Khi drill xong/hủy (trước khi `_active_drill = null` trong FireteamLeader thì không đọc được) → đọc từ drill khi
+  `start_room_clear` chạy ở tick tiếp: đơn giản nhất là drill giữ tham chiếu `stats: Dictionary` do commander truyền vào
+  (`metrics`), drill tự cộng: `room_smokes`, `entry_frag`, `entry_flash`, `entry_none`.
+- `run_scenario.gd` đã xuất toàn bộ `metrics` → không cần sửa.
+
+## P7.5 Loadout
+`swat_classes.gd` RIFLEMAN `"smokes": 1`. Không đổi class khác.
+
+## P7.6 Tests — `tools/test_room_entry.gd` (extends SceneTree, headless được, in `RESULT: N checks, M failed` và `TEST_ROOM_ENTRY: PASS/FAIL`, `quit(0/1)`)
+- `screen_point`: threat vuông góc giữa đoạn → điểm giữa + push; threat vượt đầu đoạn → kẹp vào đầu mút; y = 0.
+- `choose_entry_tool`: đủ 5 nhánh ở P7.3 + ưu tiên soft_targets + không có gì → NONE.
+- `known_threats` dedupe: dùng bot giả nếu tạo SquadBot quá nặng thì bỏ test này và ghi lý do.
+- Không hồi quy: `tools/test_phase4.gd`, `tools/test_phase5_6.gd`, `tools/test_fireteam.gd` vẫn PASS.
+
+## P7.7 DoD
+- Tất cả test trên PASS, không có `SCRIPT ERROR` khi chạy `run_scenario.gd` 1 trận.
+- Log cho thấy cả FLASH và FRAG được chọn tùy phòng, có smoke SCREEN trong APPROACH.
+- Đánh giá (Opus làm): 10 trận seed 2000–2009 so với P7.0 — mục tiêu giảm `CLEAR/CLEARING:APPROACH_in` KIA.
+
+---
+
+# PHASE 8 — BẢNG CHIẾN THUẬT CỦA LEADER (TACTICAL BOARD, LIVE MINIMAP)
+
+## P8.0 Mục tiêu
+Một bảng ở **góc dưới phải** màn hình Camp Raid cho người xem biết chỉ huy SWAT đang làm gì: phase của commander,
+mỗi team đang làm gì / đi đâu / clear phòng nào bằng gì, vẽ live trên bản đồ trại nhìn từ trên xuống.
+Bảng hiển thị **những gì leader biết** (intel của SWAT), không phải vị trí thật của mọi địch.
+
+## P8.1 File
+| File | Thay đổi |
+|---|---|
+| `scripts/ui/tactical_board.gd` (mới) | `class_name TacticalBoard extends Control`; vẽ bằng `_draw()` |
+| `scripts/ui/raid_hud.gd` | tạo board, `set_board_source(mgr)`, `cycle_board()` |
+| `scripts/core/raid_manager.gd` | gọi `_hud.set_board_source(self)` khi build; phím **M** → `_hud.cycle_board()`; thêm `[M] board` vào dòng phím HUD |
+| `scripts/ai/swat/raid_commander.gd` | thêm `get_board_state() -> Dictionary` (chỉ đọc, không đổi hành vi) |
+| `scripts/ai/swat/fireteam_leader.gd` | thêm `get_board_info() -> Dictionary` (chỉ đọc) |
+| `tools/test_tactical_board.gd` (mới) | test |
+
+## P8.2 Dữ liệu (getter chỉ đọc)
+`FireteamLeader.get_board_info()`:
+`{ "name", "mode": String, "alive": int, "total": int, "leader_pos": Vector3 (thành viên sống đầu tiên),
+  "members": Array[{ "pos": Vector3, "alive": bool, "role": String (class_tag), "crawling": bool, "task": String }],
+  "route_rest": PackedVector3Array (route từ route_idx tới hết), "bound_targets": Array[Vector3],
+  "drill_room": String ("" nếu không CLEARING), "drill_phase": String (tên phase StackBreachDrill), "entry_tool": String ("" / FLASH / FRAG / NONE nếu drill có) }`
+`RaidCommander.get_board_state()`:
+`{ "phase": String, "phase_time": float, "time": float, "approach": String, "alert": int,
+  "breach_gate": int, "rally": Vector3,
+  "rooms": { room_id: { "state": "cleared" | "clearing" | "assigned" | "open", "team": String } },
+  "team_target": { team_name: room_id },   # từ _team_room
+  "known_threats": Array[Vector3],          # get_threat_pos() của SWAT còn sống có has_intel(), dedupe 4 m
+  "teams": Array[Dictionary] (get_board_info của từng fireteam) }`
+Trạng thái phòng: cleared nếu trong `cleared_rooms`; clearing nếu team sở hữu đang `is_clearing_room()` với room đó;
+assigned nếu có trong `_rooms_in_progress`; còn lại open. Viết phần suy ra này thành
+`static func room_state(room_id, cleared: Dictionary, in_progress: Dictionary, clearing_rooms: Dictionary) -> String` để test.
+
+## P8.3 Vẽ (`TacticalBoard`)
+- Kích thước: chế độ `NORMAL` 380×320 px, `LARGE` 620×520 px, `HIDDEN`. Phím M xoay vòng NORMAL → LARGE → HIDDEN. Neo góc dưới phải, lề 12 px.
+- Nền bán trong suốt tối (`Color(0.05,0.07,0.09,0.82)`), viền mảnh; tiêu đề 1 dòng trên cùng:
+  `CMD: CLEAR 42s | Alert COMBAT | Rooms 3/11`. Dưới bản đồ: 1 dòng mỗi team, màu theo team, ví dụ
+  `RED 3/4  CLEARING B2_R1 · STACK · FLASH` hoặc `BLUE 4/4  BOUNDING → B2_R0`.
+- Bản đồ: vùng thế giới = AABB trại (`get_camp_bounds()`) nới 25 m, mở rộng để chứa mọi SWAT còn sống + rally; giữ tỉ lệ (letterbox).
+  Trục: x thế giới → phải, z thế giới → xuống. Hàm thuần
+  `static func world_to_board(p: Vector3, world: Rect2, board: Rect2) -> Vector2` (giữ tỉ lệ, căn giữa) — có test.
+- Lớp vẽ (dưới → trên):
+  1. Hàng rào trại: chữ nhật viền xám. Cổng: vạch ngắn; cổng đang breach (`breach_gate`) màu vàng.
+  2. Phòng: hình chữ nhật từ `RoomVolume.bounds` (x,z). open = viền xám mờ; assigned = viền màu team; clearing = viền màu team dày + nhấp nháy nhẹ (alpha theo `sin(t*6)`); cleared = tô xanh lá mờ + dấu ✓ (vẽ 2 đoạn thẳng).
+  3. Khói: `SmokeGrenade.active_clouds` đang active → tròn xám bán trong suốt bán kính `SMOKE_RADIUS` (quy đổi tỉ lệ).
+  4. Route còn lại của mỗi team: polyline nét đứt màu team (alpha 0.6), mũi tên ở điểm cuối. Bound targets: chấm vàng nhỏ.
+  5. Mối đe dọa đã biết: dấu "x" đỏ nhỏ (không vẽ địch không ai thấy).
+  6. Rally point: tam giác nhỏ trắng.
+  7. SWAT: chấm tròn màu team (Red `Color(1,0.35,0.3)`, Blue `Color(0.35,0.6,1)`; team khác / sau merge giữ màu team hiện tại); leader có viền trắng;
+     đang bò = chấm nhỏ hơn; chết = dấu "x" xám tại chỗ chết (lưu vị trí cuối cùng thấy còn sống).
+- Cập nhật: đọc `get_board_state()` 10 Hz (timer), `queue_redraw()` mỗi frame chỉ khi board không HIDDEN (để nhấp nháy mượt; nếu tốn thì giảm còn 15 Hz).
+  Không tạo Node mỗi frame; font dùng `ThemeDB.fallback_font`, cỡ 12 (13 ở LARGE).
+- Khi chưa có commander (preview / tắt commander): vẽ bản đồ + phòng, tiêu đề `CMD: —`.
+- `mouse_filter = MOUSE_FILTER_IGNORE` để không chặn camera.
+
+## P8.4 Hiệu năng
+Mục tiêu < 0.3 ms/frame cho `_draw` ở NORMAL trên preset 2 (đo bằng `Time.get_ticks_usec()` trong test, in ra, không fail nếu vượt — chỉ cảnh báo).
+
+## P8.5 Tests — `tools/test_tactical_board.gd`
+Chạy được **có cửa sổ** (không `--headless`): `Godot --path . --script res://tools/test_tactical_board.gd`.
+- `world_to_board`: góc/tâm thế giới map đúng góc/tâm board; giữ tỉ lệ khi world không vuông.
+- `room_state`: 4 trạng thái.
+- Tích hợp: load `camp_raid.tscn` như `tools/run_scenario.gd` (preset 2, seed 2000), spawn, `start_live()`, `Engine.time_scale = 4`,
+  chạy tới khi commander vào CLEAR hoặc 150 s mô phỏng; kiểm `get_board_state()` có `teams.size() == 2`, `rooms.size() > 0`,
+  mỗi team có `mode` hợp lệ; board tồn tại trong HUD và đang hiển thị NORMAL.
+  Lưu ảnh màn hình (NORMAL rồi LARGE) vào `user://tactical_board_normal.png` / `user://tactical_board_large.png`
+  (`get_viewport().get_texture().get_image().save_png(...)`, sau 2 frame vẽ), in đường dẫn tuyệt đối (`ProjectSettings.globalize_path`).
+- In `RESULT: N checks, M failed` và `TEST_TACTICAL_BOARD: PASS/FAIL`, `quit(0/1)`.
+- Không hồi quy: `test_phase4`, `test_phase5_6`, `test_fireteam`, `test_room_entry` PASS.
+
+## P8.6 DoD
+Test PASS; ảnh chụp cho thấy bảng ở góc dưới phải, không che bảng thông tin trái-trên và log phải-trên; phím M hoạt động;
+không `SCRIPT ERROR` khi chạy `run_campaign.bat` / `run_scenario.gd`.

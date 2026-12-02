@@ -199,6 +199,8 @@ func rebuild() -> void:
 	_building = false
 	is_built = true
 	_log("Camp built: %s (seed %d)" % [_cfg.preset_name, _cfg.seed])
+	if _hud != null:
+		_hud.set_board_source(self)
 	camp_built.emit()
 	_refresh_hud()
 
@@ -937,7 +939,7 @@ func _refresh_hud() -> void:
 			parts_ft.append(txt)
 		lines.append(" | ".join(parts_ft))
 	lines.append("")
-	lines.append("[R] new seed  [1-4] preset  [T] overlay  [V] vision: %s  [H] roofs" % VISION_MODE_NAMES[_vision_mode])
+	lines.append("[R] new seed  [1-4] preset  [T] overlay  [V] vision: %s  [H] roofs  [M] board" % VISION_MODE_NAMES[_vision_mode])
 	lines.append("[P] preview units  [Space] live test  [G] alert level +1  [Tab] demo range")
 	lines.append("[WASD] pan  [Q/E] rotate  [wheel] zoom")
 	_hud.set_info("\n".join(lines))

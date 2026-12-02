@@ -13,7 +13,7 @@ const SPECS := {
 		"weapon_swat_raid": "ar_sd",
 		"sidearm_swat_raid": "pistol_sd",
 		"frags": 2,
-		"smokes": 0,
+		"smokes": 1,
 		"breach_charges": 0,
 		"nvg": true,
 		"flashbangs_swat_raid": 1,

@@ -285,6 +285,7 @@ const POST_FLANK_RANGE := 15.0 # an enemy this close behind the post releases th
 const INVESTIGATE_LOOK_TIME := 6.0
 const INVESTIGATE_MAX_TIME := 30.0
 const MORALE_TICK := 0.25 # 4 Hz
+const FIRETEAM_FLASH_RESERVE := 1 # flashbangs a fireteam member never auto-throws (kept for room entry)
 const RALLY_QUIET_TIME := 10.0 # s without being shot at before a routing bot may rally
 const RALLY_ARRIVE_DIST := 4.0
 const MORALE_ALLY_RADIUS := 15.0
@@ -2167,6 +2168,9 @@ func _update_medic_aid(delta: float) -> void:
 
 func _try_throw_flashbang() -> bool:
 	if flashbangs_left <= 0 or _flash_cd > 0.0 or _projectile_parent == null:
+		return false
+	# Commander-led SWAT keep their last flashbang for room entry (StackBreachDrill throws it via SwatSkills).
+	if fireteam != null and flashbangs_left <= FIRETEAM_FLASH_RESERVE:
 		return false
 	if bleeding or bandaging or crawling or disarmed or suppression >= 0.70 or not _has_intel:
 		return false

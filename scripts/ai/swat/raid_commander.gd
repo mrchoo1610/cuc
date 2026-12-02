@@ -524,7 +524,10 @@ func _tick_clear(enemy_bots: Array) -> void:
 			_team_room.erase(ft)
 			ft.start_room_clear(room, _find_room_door(room), _proj_parent, _bm, _vfx_parent, _coord, enemy_bots, _camp.get_doors_for_room(room.room_id) if _camp != null else [])
 			if ft._active_drill != null:
-				ft._active_drill.frag_entry = _current_alert() >= 2
+				ft._active_drill.combat = _current_alert() >= 2
+				ft._active_drill.intel = intel
+				ft._active_drill.metrics = metrics
+				ft._active_drill.log_cb = _log
 			metrics["room_starts"] = int(metrics.get("room_starts", 0)) + 1
 		elif _team_room.get(ft) != room:
 			_team_room[ft] = room
@@ -998,3 +1001,78 @@ func get_debug() -> Dictionary:
 func _log(msg: String) -> void:
 	if log_cb.is_valid():
 		log_cb.call(msg)
+
+
+## Pure room-state derivation for the tactical board (Phase 8).
+static func room_state(room_id: String, cleared: Dictionary, in_progress: Dictionary, clearing_rooms: Dictionary) -> String:
+	if cleared.has(room_id):
+		return "cleared"
+	if clearing_rooms.has(room_id):
+		return "clearing"
+	if in_progress.has(room_id):
+		return "assigned"
+	return "open"
+
+
+## Read-only snapshot for the tactical board (Phase 8). Must not change behaviour.
+func get_board_state() -> Dictionary:
+	var teams: Array[Dictionary] = []
+	var clearing := {}
+	for ft in _fireteams:
+		var info := ft.get_board_info()
+		teams.append(info)
+		if ft.is_clearing_room() and str(info["drill_room"]) != "":
+			clearing[str(info["drill_room"])] = ft.name
+	var owner_name := {}
+	for rid in _rooms_in_progress:
+		var o = _rooms_in_progress[rid]
+		if o is FireteamLeader:
+			owner_name[rid] = (o as FireteamLeader).name
+	var rooms := {}
+	if _camp != null:
+		for r in _camp.get_rooms():
+			var st := RaidCommander.room_state(r.room_id, cleared_rooms, _rooms_in_progress, clearing)
+			var tm := ""
+			if clearing.has(r.room_id):
+				tm = str(clearing[r.room_id])
+			elif owner_name.has(r.room_id):
+				tm = str(owner_name[r.room_id])
+			rooms[r.room_id] = {"state": st, "team": tm}
+	var team_target := {}
+	for ft in _team_room:
+		var rv = _team_room[ft]
+		if is_instance_valid(ft) and rv != null and is_instance_valid(rv):
+			team_target[(ft as FireteamLeader).name] = (rv as RoomVolume).room_id
+	var threats: Array[Vector3] = []
+	for b in _alive_swat():
+		if not b.has_intel():
+			continue
+		var tp := b.get_threat_pos()
+		var dup := false
+		for q in threats:
+			if q.distance_to(tp) < 4.0:
+				dup = true
+				break
+		if not dup:
+			threats.append(tp)
+	# BREACH: which team is the assault / support element, the gate side and the gate drill step
+	var team_role := {}
+	var gate_side := ""
+	var gate_step := ""
+	if phase == Phase.BREACH:
+		var roles := _assault_support()
+		if roles[0] != null:
+			team_role[(roles[0] as FireteamLeader).name] = "ASSAULT"
+		if roles.size() > 1 and roles[1] != null:
+			team_role[(roles[1] as FireteamLeader).name] = "SUPPORT"
+		if _camp != null and _breach_gate_idx >= 0 and _breach_gate_idx < _camp.get_gates().size():
+			gate_side = str(_camp.get_gates()[_breach_gate_idx].get("side", ""))
+		if _gate_drill != null:
+			gate_step = str(Drills.GateAssaultDrill.Phase.keys()[_gate_drill.phase])
+	return {
+		"team_role": team_role, "gate_side": gate_side, "gate_step": gate_step,
+		"phase": get_phase_name(), "phase_time": _phase_time, "time": _time,
+		"approach": str(current_plan.get("approach_kind", "stealth")), "alert": _current_alert(),
+		"breach_gate": _breach_gate_idx, "rally": _rally_pos,
+		"rooms": rooms, "team_target": team_target, "known_threats": threats, "teams": teams,
+	}

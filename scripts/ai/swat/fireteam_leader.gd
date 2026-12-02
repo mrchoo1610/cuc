@@ -757,3 +757,39 @@ func get_stats() -> Dictionary:
 		"avg_spread": _spread_sum / maxf(1.0, float(_spread_n)),
 		"tick_ms_max": float(_tick_us_max) / 1000.0, "tick_ms_avg": float(_tick_us_sum) / 1000.0 / maxf(1.0, float(_tick_n)),
 	}
+
+
+## Read-only snapshot for the tactical board (Phase 8). Must not change behaviour.
+func get_board_info() -> Dictionary:
+	var mem: Array[Dictionary] = []
+	var alive_n := 0
+	var leader_pos := Vector3.ZERO
+	var have_leader := false
+	for b in members:
+		if not is_instance_valid(b):
+			continue
+		var al := b.is_alive()
+		if al:
+			alive_n += 1
+			if not have_leader:
+				leader_pos = b.global_position
+				have_leader = true
+		mem.append({
+			"pos": b.global_position, "alive": al, "role": b.class_tag, "crawling": b.crawling,
+			"task": SquadBot.TaskKind.keys()[b.task_kind],
+		})
+	var rest := PackedVector3Array()
+	if route_idx < route.size():
+		rest = route.slice(route_idx)
+	var d_room := ""
+	var d_phase := ""
+	var d_tool := ""
+	if _active_drill != null and mode == Mode.CLEARING:
+		d_room = _active_drill.room.room_id if _active_drill.room != null else ""
+		d_phase = Drills.StackBreachDrill.Phase.keys()[_active_drill.phase]
+		d_tool = Drills.StackBreachDrill.EntryTool.keys()[_active_drill.entry_tool]
+	return {
+		"name": name, "mode": Mode.keys()[mode], "alive": alive_n, "total": members.size(), "leader_pos": leader_pos,
+		"members": mem, "route_rest": rest, "bound_targets": _bound_targets.duplicate(),
+		"drill_room": d_room, "drill_phase": d_phase, "entry_tool": d_tool,
+	}

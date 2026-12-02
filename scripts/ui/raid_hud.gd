@@ -6,6 +6,7 @@ var _panel: PanelContainer
 var _label: Label
 var _events: Label
 var _event_lines: Array[String] = []
+var _board: TacticalBoard = null
 
 
 func _ready() -> void:
@@ -29,6 +30,9 @@ func _ready() -> void:
 	_events.add_theme_color_override("font_color", Color(1.0, 0.9, 0.7))
 	add_child(_events)
 
+	_board = TacticalBoard.new()
+	add_child(_board)
+
 
 func set_info(text: String) -> void:
 	if _label:
@@ -41,3 +45,18 @@ func push_event(msg: String) -> void:
 		_event_lines.pop_front()
 	if _events:
 		_events.text = "\n".join(_event_lines)
+
+
+## Phase 8: feed the tactical board from the RaidManager (commander / fireteams / camp).
+func set_board_source(mgr: Node) -> void:
+	if _board:
+		_board.set_source(mgr)
+
+
+func cycle_board() -> void:
+	if _board:
+		_board.cycle()
+
+
+func get_board() -> TacticalBoard:
+	return _board
