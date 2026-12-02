@@ -1271,11 +1271,44 @@ Mỗi thay đổi (code hoặc doctrine): **giả thuyết → sửa → eval de
 ## P9.4 Bước B — Sửa chiến thuật theo thứ tự tác động (giả thuyết, cần đo)
 Mỗi mục là 1 thay đổi riêng, eval riêng theo P9.2.
 
-**B1. Rút ngắn quãng APPROACH qua sân (47% KIA).**
-- Thêm **điểm tập kết (staging)** cho mỗi phòng: cover point gần cửa nhất (≤ `staging_max_dist`, có cover theo hướng mối đe dọa đã biết). Đội bounding overwatch tới staging, **sau đó** mới bắt đầu `StackBreachDrill`.
-- `ROOM_START_DIST` 45 → gene `room_start_dist`, mặc định 15.
-- Hàm thuần mới trong `drills.gd`: `static func pick_staging(entry: Vector3, covers: Array, threats: Array[Vector3], max_d: float) -> Vector3`.
-- Giới hạn thời gian ở staging `STAGING_MAX_WAIT := 10.0` s rồi vào drill dù chưa đủ người.
+**B1. Rút ngắn quãng APPROACH qua sân (47% KIA).** — spec chi tiết (2026-12-02)
+
+*Hiện trạng code:* `_tick_clear()` route đội tới **cửa phòng** (`_room_entry`), và bắt đầu `StackBreachDrill` ngay khi tâm đội cách cửa ≤ `ROOM_START_DIST` (45 m) và có người trong trại. Drill APPROACH cho cả đội chạy hàng dọc (`APPROACH_SPEED 1.2`, không cover) tới cửa. Đo ở dev baseline: approach TB 27 m / 12.7 s.
+
+*Thay đổi:* đội đi tới **điểm tập kết (staging)** gần cửa bằng chế độ di chuyển của fireteam (TRAVEL/BOUNDING có overwatch, ARRIVED tự chiếm cover trong 10 m quanh đích), **sau đó** mới bắt đầu drill → APPROACH chỉ còn ≤ ~12 m.
+
+1. `drills.gd` — tách phần tính `_entry_outside` / `_entry_normal` trong `StackBreachDrill.setup()` thành
+   `static func door_outside(door: Door, room: RoomVolume, team_pos: Vector3) -> Dictionary  # {"pos": Vector3, "normal": Vector3}`
+   (giữ nguyên thuật toán, kể cả các nhánh không có cửa), `setup()` gọi lại hàm này → hành vi drill không đổi.
+2. `drills.gd` — hàm thuần mới trong `StackBreachDrill`:
+   `static func pick_staging(entry_out: Vector3, normal_out: Vector3, cands: Array, n_threats: int, min_d: float, max_d: float) -> Dictionary`
+   - `cands`: mảng `{"pos": Vector3, "protects": int}` (số mối đe dọa đã biết mà cover đó che được).
+   - Loại ứng viên: khoảng cách 2D tới `entry_out` ngoài `[min_d, max_d]`; nằm phía sau cửa: `(pos − entry_out)·normal_out < −1.0` (2D).
+   - Điểm: `score = d + STAGING_THREAT_PENALTY · (n_threats − protects)` với `STAGING_THREAT_PENALTY := 6.0`; chọn score nhỏ nhất, hòa thì gần cửa hơn.
+   - Trả `{"pos": pos, "has_cover": true}`; không có ứng viên → `{"pos": entry_out + normal_out · clampf(6.0, min_d, max_d), "has_cover": false}`.
+3. `raid_commander.gd` — hằng số mới: `STAGING_MIN_DIST := 4.0`, `STAGING_MAX_DIST := 12.0`, `STAGING_SETTLE := 1.5`, `STAGING_ROUTE_TIMEOUT := 40.0`. `ROOM_START_DIST` (45) **không dùng nữa** để bắt đầu drill (xóa hằng số nếu không còn chỗ dùng).
+4. `raid_commander.gd` — `_staging_for(ft, room) -> Vector3`: tính 1 lần khi đội được gán phòng (lưu `_team_staging[ft] = {"room_id", "pos", "routed_t", "arrived_t"}`), xóa khi đội bắt đầu drill / đổi phòng / `_release_team_rooms`.
+   - Ứng viên = `_camp.get_cover_points()` còn `is_instance_valid`, `is_available(null)`, **không** nằm trong bất kỳ `RoomVolume` nào của trại.
+   - `protects` = số điểm trong `Drills.StackBreachDrill.known_threats(alive)` mà `cp.protects_from(t)` đúng; `n_threats` = số điểm đó.
+   - `pos` trả về được snap lên navmesh (`NavigationServer3D.map_get_closest_point`).
+5. `raid_commander.gd` — `_tick_clear()`:
+   - Route đội tới **staging** thay vì `entry` (`_route_team_to(ft, alive, staging)`), cùng cơ chế "chỉ route lại khi đổi phòng" như hiện tại.
+   - Bắt đầu drill khi **một trong**: (a) `d_entry <= 6.0` (giữ nguyên); (b) `ft.mode == ARRIVED` và đã ở ARRIVED ≥ `STAGING_SETTLE` s; (c) đã route tới staging quá `STAGING_ROUTE_TIMEOUT` s **và** có người trong trại (chống kẹt).
+   - Phần khởi tạo drill sau khi bắt đầu giữ nguyên (combat, intel, metrics, log_cb, `room_starts`).
+6. Metrics (chẩn đoán, khởi tạo = 0): `staging_count` (số lần dùng staging), `staging_no_cover` (lần fallback không có cover), `staging_wait_sum` (giây từ lúc route tới staging đến lúc bắt đầu drill), `staging_timeout` (lần bắt đầu theo điều kiện c). Cộng vào `eval_doctrine.gd` như các metric khác (`avg_*`).
+7. Log: `Commander: <ft> staging for <room> at (x, z) d=<m> cover=<bool>`.
+8. Test (thêm vào `tools/test_room_entry.gd`, hàm thuần):
+   - chọn ứng viên hợp lệ gần nhất khi `n_threats = 0`;
+   - loại ứng viên ngoài `[min_d, max_d]` và ứng viên phía sau cửa;
+   - với `n_threats = 2`: ứng viên xa hơn nhưng `protects = 2` thắng ứng viên gần hơn `protects = 0` khi chênh khoảng cách < 12 m;
+   - không có ứng viên → fallback đúng công thức, `has_cover = false`.
+9. Kiểm chứng (Opus): eval 60 seed dev (2000–2059) so với `training/evals/<date>_dev60_baseline.json` bằng `compare_evals.py`.
+   Kỳ vọng chẩn đoán: `approach_dist_avg` ≤ 12 m (nếu không → lỗi cài đặt, không phải kết quả). Quyết định theo P9.2.
+
+*Kết quả (2026-12-02): **BỎ**.* Đội gặp địch trên đường tới staging → BOUNDING chậm (0.5–1 m/s) → phần lớn drill vẫn bắt đầu do timeout ở 16–42 m.
+KIA APPROACH −2.43/trận nhưng KIA `CLEAR/BOUNDING_in` +2.15; rooms_cleared −0.55 (CI [−0.92, −0.20]). Biến thể hybrid 20 m: không kết luận, cùng hiện tượng.
+Code lưu ở branch `experiment/b1-staging` (commit `3fb0203`), main giữ code trước B1. Chi tiết: `docs/tuning-log.md`.
+→ Nguyên nhân gốc không phải đường đi mà là **địch trong sân bắn tự do**. Thứ tự Bước B cần xét lại (xem B1v2 đề xuất, chờ duyệt).
 
 **B2. Chọn phòng theo mức phơi lộ thay vì gần nhất.**
 - `_pick_room_for()`: `score = d_entry + w_exposure · exposure(room)`; `exposure` = số mối đe dọa đã biết (intel, không dùng vị trí thật) có LOS tới đường đội → staging, +1 cho mỗi vị trí trên cao còn địch (theo intel) trong 40 m.
@@ -1293,6 +1326,37 @@ Mỗi mục là 1 thay đổi riêng, eval riêng theo P9.2.
 
 **B6. ABORT (57 s TB, 8% KIA).**
 - Đánh giá `abort_casualty_ratio` qua sweep (Bước C). Không sửa code trừ khi sweep cho thấy abort gây hại rõ.
+
+**B7. Dọn sân (SECURE) trước khi đi clear phòng** — spec (2026-12-02), thay hướng B1 đã bỏ.
+
+*Giả thuyết:* đội chết trong sân vì địch dưới đất < 30 m được bắn tự do trong lúc đội đang di chuyển (B1 cho thấy đổi cách di chuyển chỉ chuyển chỗ chết). Nếu đội **dừng lại trong cover và đấu súng tới khi sân yên** rồi mới di chuyển, số địch bắn vào đội lúc di chuyển giảm.
+
+1. Cơ chế dùng sẵn: `FireteamLeader.begin_external(reason)` → `Mode.DRILL` (commander tự giao task, `_tick_clear` đã bỏ qua đội ở DRILL); `end_external(reason)` → TRAVEL. `FireteamLeader._is_quiet(alive)` / `_in_contact(alive)` đã có.
+2. `raid_commander.gd` — hằng số: `SECURE_QUIET := 4.0` (giây yên liên tục để kết thúc), `SECURE_MAX := 25.0` (giới hạn mỗi lần), `SECURE_COVER_R := 10.0`, `SECURE_THREAT_PENALTY := 6.0`.
+   State: `_team_secure := {}` (FireteamLeader → `{"t0": float, "quiet": float}`).
+3. **Khi nào vào SECURE** (mỗi đội, chỉ trong phase CLEAR, chỉ khi đội không ở CLEARING và không ở DRILL khác):
+   (a) lần đầu đội được xử lý trong CLEAR; (b) ngay sau khi đội clear xong 1 phòng (`consume_finished_room()` trả về phòng);
+   và **chỉ khi** `ft._in_contact(alive)` đúng tại thời điểm đó. Không contact → đi phòng như hiện tại.
+4. **Trong SECURE** (xử lý ở đầu vòng lặp đội trong `_tick_clear`, trước `_pick_room_for`):
+   - Lúc vào: `ft.begin_external("secure courtyard")`; mỗi member nhận `set_task(HOLD, pos, cover, face, 1.0)`:
+     cover = CoverPoint gần member nhất trong `SECURE_COVER_R`, `is_available(member)`, không nằm trong RoomVolume nào; chấm điểm `d + SECURE_THREAT_PENALTY · (0 nếu protects_from(threat) else 1)` với `threat = member.get_threat_pos()` nếu `member.has_intel()`, ngược lại threat của đội (`Drills.StackBreachDrill.known_threats(alive)` điểm gần nhất), không có threat → chỉ xét khoảng cách. Không có cover → HOLD tại chỗ. `face` = threat (hoặc hướng ra sân nếu không có).
+   - Hàm thuần mới trong `drills.gd`: `static func pick_hold_cover(from: Vector3, cands: Array, max_d: float, penalty: float) -> int` với `cands = [{"pos": Vector3, "protects": bool}]`, trả index tốt nhất hoặc −1.
+   - Giao lại task khi số member sống thay đổi (giống `_tick_hold`).
+   - Mỗi tick: `quiet += dt` nếu `ft._is_quiet(alive)` else `quiet = 0`.
+   - **Thoát** khi `quiet >= SECURE_QUIET` (lý do "quiet") hoặc `_time − t0 >= SECURE_MAX` ("timeout") hoặc đội còn ≤ 1 người ("lone"): `ft.end_external("secure: <lý do>")`, xóa state, rồi xử lý đội như bình thường trong cùng tick.
+   - Đội đang SECURE không được `_merge_lone_survivors` gộp **vào** (main) — chọn main khác hoặc bỏ qua tick đó; đội SECURE còn 1 người thoát theo "lone" rồi được gộp như cũ.
+   - `_begin_abort` xóa toàn bộ `_team_secure` (gọi `end_external` cho đội đang SECURE trước khi xử lý abort).
+5. Metrics (khởi tạo 0, cộng vào `eval_doctrine.gd`): `secure_count`, `secure_time_sum`, `secure_quiet_exit`, `secure_timeout`.
+   KIA trong SECURE có ngữ cảnh `CLEAR/DRILL_in|out` (từ `_bot_ctx`, không đổi code đó).
+6. Log: `Commander: <ft> SECURE start (contact, n=<alive>)` và `Commander: <ft> SECURE end <lý do> after <s>s`.
+7. Test (`tools/test_room_entry.gd`): `pick_hold_cover` — chọn gần nhất khi không ứng viên nào protects; ứng viên protects xa hơn thắng khi chênh < penalty; loại ứng viên ngoài `max_d`; rỗng → −1.
+8. Kiểm chứng (Opus): 60 seed dev so với `20261202_dev60_baseline.json`. Chẩn đoán kỳ vọng: `secure_count` ≥ 1/trận; `enemy_killed` tăng; KIA `CLEAR/CLEARING:APPROACH_in` + `CLEAR/BOUNDING_in` giảm. Quyết định theo P9.2.
+
+*Kết quả (2026-12-02): **GIỮ bản B7b**.*
+- B7 (đúng spec trên): KIA −0.50 [−0.92, −0.07] nhưng win −1 trận, thời gian +24 s; 128/133 SECURE kết thúc do timeout 25 s vì `_is_quiet` đòi không còn intel (intel nhớ tới ~10 s) → chưa đạt.
+- **B7b** (đang dùng): `SECURE_MAX` 25 → **12 s**; "yên" = `_secure_quiet()`: không ai **đang thấy** địch (`has_visual_contact`) và không ai bị bắn trong 1 s.
+  Kết quả: fitness **+24.6 [+5.8, +44.6]**, KIA **−0.83 [−1.43, −0.23]**, win 3.3% → 11.7% (CI [−1.7, +18.3]), rooms ≈ 0, thời gian +15 s. `DECISION: KEEP`.
+- Lưu ý: B7b được chọn sau khi đã xem kết quả B7 trên cùng dev set → kiểm chứng lại ở held-out (M3). `SECURE_MAX`, `SECURE_QUIET` là ứng viên gene cho Bước C.
 
 ## P9.5 Bước C — Doctrine v2 và phân tích độ nhạy
 1. **Doctrine v2** (`swat_doctrine.gd`):

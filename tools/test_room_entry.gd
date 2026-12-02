@@ -51,6 +51,17 @@ func _run() -> void:
 	_ok(D.choose_entry_tool(3, 9.0, true, false, true, false) == T.FLASH, "no frag -> FLASH")
 	_ok(D.choose_entry_tool(3, 9.0, true, false, false, false) == T.NONE, "nothing -> NONE")
 
+	print("== pick_hold_cover")
+	var hc := [{"pos": Vector3(5, 0, 0), "protects": false}, {"pos": Vector3(3, 0, 0), "protects": false}]
+	_ok(Drills.pick_hold_cover(Vector3.ZERO, hc, 10.0, 6.0) == 1, "no protects -> nearest")
+	hc = [{"pos": Vector3(3, 0, 0), "protects": false}, {"pos": Vector3(7, 0, 0), "protects": true}]
+	_ok(Drills.pick_hold_cover(Vector3.ZERO, hc, 10.0, 6.0) == 1, "protects farther (diff 4 < penalty 6) wins")
+	hc = [{"pos": Vector3(1, 0, 0), "protects": false}, {"pos": Vector3(9, 0, 0), "protects": true}]
+	_ok(Drills.pick_hold_cover(Vector3.ZERO, hc, 10.0, 6.0) == 0, "protects farther (diff 8 > penalty 6) loses")
+	hc = [{"pos": Vector3(12, 0, 0), "protects": true}, {"pos": Vector3(0, 0, 11), "protects": false}]
+	_ok(Drills.pick_hold_cover(Vector3.ZERO, hc, 10.0, 6.0) == -1, "all beyond max_d -> -1")
+	_ok(Drills.pick_hold_cover(Vector3.ZERO, [], 10.0, 6.0) == -1, "empty -> -1")
+
 	print("== known_threats")
 	print("  (skipped: needs live SquadBot nodes; covered by the scenario smoke run)")
 

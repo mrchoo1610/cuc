@@ -896,3 +896,21 @@ static func should_peel_back(members: Array[SquadBot], peel_threshold: int = 5) 
 			if tgt != null and is_instance_valid(tgt):
 				seen[tgt.get_instance_id()] = true
 	return seen.size() >= peel_threshold
+
+
+## SECURE (courtyard): index of the best hold-cover candidate, or -1. cands = [{"pos": Vector3, "protects": bool}].
+## score = flat distance + penalty when the cover does not protect from the threat; candidates farther than max_d are skipped.
+static func pick_hold_cover(from: Vector3, cands: Array, max_d: float, penalty: float) -> int:
+	var best := -1
+	var best_s := INF
+	for i in cands.size():
+		var c: Dictionary = cands[i]
+		var pos: Vector3 = c["pos"]
+		var d := Vector2(pos.x - from.x, pos.z - from.z).length()
+		if d > max_d:
+			continue
+		var sc := d + (0.0 if bool(c.get("protects", false)) else penalty)
+		if sc < best_s:
+			best_s = sc
+			best = i
+	return best

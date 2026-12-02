@@ -114,7 +114,8 @@ func _run() -> void:
 	var reach := {"t_gate": 0, "t_breach": 0, "t_clear": 0}
 	var reach_sum := {"t_gate": 0.0, "t_breach": 0.0, "t_clear": 0.0}
 	var count_sum := {"rooms_cleared": 0.0, "peel_backs": 0.0, "gate_assaults": 0.0, "gate_success": 0.0, "gate_fail": 0.0, "aborts": 0.0, "regroups": 0.0,
-		"approach_count": 0.0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0.0, "room_fail": 0.0}
+		"approach_count": 0.0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0.0, "room_fail": 0.0,
+		"secure_count": 0.0, "secure_time_sum": 0.0, "secure_quiet_exit": 0.0, "secure_timeout": 0.0}
 	var kia_phase := {}
 
 	for t in tasks:

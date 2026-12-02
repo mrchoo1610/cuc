@@ -28,6 +28,11 @@ const ABORT_RALLY_RADIUS := 10.0
 ## instead of bounding across the courtyard to the planned room centre first (where most CLEAR deaths happened).
 const ROOM_START_DIST := 45.0
 const REGROUP_MIN_ALIVE := 3
+## B7 SECURE: in contact at the start of CLEAR / after a cleared room, a team holds cover and fights until the courtyard is quiet.
+const SECURE_QUIET := 4.0 # continuous quiet seconds that end SECURE
+const SECURE_MAX := 12.0 # max seconds per SECURE (B7b: 25 -> 12, most SECUREs ended by timeout)
+const SECURE_COVER_R := 10.0
+const SECURE_THREAT_PENALTY := 6.0
 
 var phase: Phase = Phase.RECON
 var intel := IntelMap.new()
@@ -77,6 +82,9 @@ var _enemy_last_y := {} # enemy bot -> y at its last alive tick (elev_kills meas
 var _fail_noted := {} # drill instance id -> true (room_fail counted once)
 var _ft_alive: Array[int] = []
 var _ft_loss_time: Array[float] = []
+var _team_secure := {} # FireteamLeader -> {"t0": float, "quiet": float, "n": int}
+var _secure_seen := {} # FireteamLeader -> true (already handled once in CLEAR)
+var _dt := 0.0
 
 
 func setup(
@@ -123,6 +131,8 @@ func setup(
 	_regrouped = false
 	_ft_alive.clear()
 	_ft_loss_time.clear()
+	_team_secure.clear()
+	_secure_seen.clear()
 	for ft in _fireteams:
 		_ft_alive.append(ft.alive_members().size())
 		_ft_loss_time.append(-99.0)
@@ -130,6 +140,7 @@ func setup(
 		"t_gate": -1.0, "t_breach": -1.0, "t_clear": -1.0, "rooms_cleared": 0, "peel_backs": 0,
 		"gate_assaults": 0, "gate_success": 0, "gate_fail": 0, "aborts": 0, "regroups": 0, "kia_by_phase": {},
 		"approach_count": 0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0, "room_fail": 0,
+		"secure_count": 0, "secure_time_sum": 0.0, "secure_quiet_exit": 0, "secure_timeout": 0,
 	}
 	_enemy_last_y.clear()
 	_fail_noted.clear()
@@ -147,6 +158,7 @@ func setup(
 
 
 func tick(delta: float, enemy_bots: Array) -> void:
+	_dt = delta
 	_time += delta
 	_phase_time += delta
 	_replan_accum += delta
@@ -316,7 +328,7 @@ func get_metrics() -> Dictionary:
 	var m := metrics.duplicate(true)
 	m["rooms_cleared"] = cleared_rooms.size()
 	m["gate_attempts_left_cycle"] = _gate_attempts
-	for k in ["approach_dist_sum", "approach_time_sum", "exposed_time"]:
+	for k in ["approach_dist_sum", "approach_time_sum", "exposed_time", "secure_time_sum"]:
 		m[k] = snappedf(float(m.get(k, 0.0)), 0.01)
 	return m
 
@@ -472,6 +484,8 @@ func _retry_other_gate(reason: String) -> void:
 func _enter_clear(reason: String) -> void:
 	_rooms_in_progress.clear()
 	_team_room.clear()
+	_team_secure.clear()
+	_secure_seen.clear()
 	if _gate_drill != null:
 		_end_gate_drill(reason)
 	if not _anvil_pushed:
@@ -489,6 +503,9 @@ func _begin_abort(reason: String) -> void:
 	if _gate_drill != null:
 		_end_gate_drill("abort")
 	metrics["aborts"] = int(metrics["aborts"]) + 1
+	for sft in _team_secure.keys():
+		_secure_end(sft, "abort")
+	_team_secure.clear()
 	_rooms_in_progress.clear()
 	_team_room.clear()
 	if _breach_gate_idx >= 0:
@@ -554,12 +571,20 @@ func _tick_clear(enemy_bots: Array) -> void:
 		any_alive = true
 		if ft.is_clearing_room():
 			continue
+		var first_seen := not _secure_seen.has(ft)
+		_secure_seen[ft] = true
 		var done := ft.consume_finished_room()
 		if done != null:
 			cleared_rooms[done.room_id] = true
 			_rooms_in_progress.erase(done.room_id)
 			_team_room.erase(ft)
 			_log("Commander: %s cleared %s (%d/%d)" % [ft.name, done.room_id, cleared_rooms.size(), clear_queue.size()])
+		if _team_secure.has(ft):
+			if _secure_tick(ft, alive):
+				continue
+		elif ft.mode != FireteamLeader.Mode.DRILL and (first_seen or done != null) and alive.size() >= 2 and ft._in_contact(alive):
+			_secure_begin(ft, alive)
+			continue
 		if ft.mode == FireteamLeader.Mode.DRILL:
 			continue
 		var room := _pick_room_for(ft, alive)
@@ -593,6 +618,102 @@ func _tick_clear(enemy_bots: Array) -> void:
 
 
 
+## B7: start SECURE for a team in contact: stop, take cover and fight until the courtyard is quiet.
+func _secure_begin(ft: FireteamLeader, alive: Array[SquadBot]) -> void:
+	_team_secure[ft] = {"t0": _time, "quiet": 0.0, "n": alive.size()}
+	ft.begin_external("secure courtyard")
+	metrics["secure_count"] = int(metrics.get("secure_count", 0)) + 1
+	_log("Commander: %s SECURE start (contact, n=%d)" % [ft.name, alive.size()])
+	_secure_assign(alive)
+
+
+## Returns true while the team stays in SECURE (caller skips normal handling this tick).
+func _secure_tick(ft: FireteamLeader, alive: Array[SquadBot]) -> bool:
+	var st: Dictionary = _team_secure[ft]
+	st["quiet"] = (float(st["quiet"]) + _dt) if _secure_quiet(alive) else 0.0
+	var why := ""
+	if alive.size() <= 1:
+		why = "lone"
+	elif float(st["quiet"]) >= SECURE_QUIET:
+		why = "quiet"
+	elif _time - float(st["t0"]) >= SECURE_MAX:
+		why = "timeout"
+	if why != "":
+		_secure_end(ft, why)
+		return false
+	if alive.size() != int(st["n"]):
+		st["n"] = alive.size()
+		_secure_assign(alive)
+	return true
+
+
+## B7b: quiet = nobody currently sees an enemy and nobody took fire in the last second. FireteamLeader._is_quiet() also
+## requires no remembered intel (up to ~10 s), which almost never happened within SECURE_MAX.
+func _secure_quiet(alive: Array[SquadBot]) -> bool:
+	for b in alive:
+		if b.has_visual_contact() or b.took_fire_recently(1.0):
+			return false
+	return true
+
+
+func _secure_end(ft: FireteamLeader, why: String) -> void:
+	var st: Dictionary = _team_secure.get(ft, {})
+	_team_secure.erase(ft)
+	var dur := _time - float(st.get("t0", _time))
+	metrics["secure_time_sum"] = float(metrics.get("secure_time_sum", 0.0)) + dur
+	if why == "quiet":
+		metrics["secure_quiet_exit"] = int(metrics.get("secure_quiet_exit", 0)) + 1
+	elif why == "timeout":
+		metrics["secure_timeout"] = int(metrics.get("secure_timeout", 0)) + 1
+	ft.end_external("secure: " + why)
+	_team_room.erase(ft) # re-route to the room entry from the new position
+	_log("Commander: %s SECURE end %s after %.1fs" % [ft.name, why, dur])
+
+
+## HOLD task for every member: nearest available non-room cover within SECURE_COVER_R, preferring covers that protect from the threat.
+func _secure_assign(alive: Array[SquadBot]) -> void:
+	var team_threats := Drills.StackBreachDrill.known_threats(alive)
+	var rooms: Array[RoomVolume] = _camp.get_rooms() if _camp != null else []
+	var covers: Array[CoverPoint] = _camp.get_cover_points() if _camp != null else []
+	var camp_c := Vector3(_camp_rect.get_center().x, 0.0, _camp_rect.get_center().y)
+	for b in alive:
+		var has_threat := false
+		var threat := Vector3.ZERO
+		if b.has_intel():
+			threat = b.get_threat_pos()
+			has_threat = true
+		elif not team_threats.is_empty():
+			var best_td := INF
+			for t in team_threats:
+				var td := Vector2(t.x - b.global_position.x, t.z - b.global_position.z).length()
+				if td < best_td:
+					best_td = td
+					threat = t
+			has_threat = true
+		var cands: Array = []
+		var cps: Array[CoverPoint] = []
+		for cp in covers:
+			if cp == null or not is_instance_valid(cp) or not cp.is_available(b):
+				continue
+			if Vector2(cp.global_position.x - b.global_position.x, cp.global_position.z - b.global_position.z).length() > SECURE_COVER_R:
+				continue
+			var in_room := false
+			for r in rooms:
+				if r.contains_point(cp.global_position):
+					in_room = true
+					break
+			if in_room:
+				continue
+			cands.append({"pos": cp.global_position, "protects": has_threat and cp.protects_from(threat)})
+			cps.append(cp)
+		var face := Vector3(camp_c.x - b.global_position.x, 0.0, camp_c.z - b.global_position.z).normalized()
+		if has_threat:
+			face = Vector3(threat.x - b.global_position.x, 0.0, threat.z - b.global_position.z).normalized()
+		var i := Drills.pick_hold_cover(b.global_position, cands, SECURE_COVER_R, SECURE_THREAT_PENALTY if has_threat else 0.0)
+		var pick: CoverPoint = cps[i] if i >= 0 else null
+		b.set_task(SquadBot.TaskKind.HOLD, pick.global_position if pick != null else b.global_position, pick, face, 1.0)
+
+
 ## CLEAR: a team down to its last member locks itself in HOLD (FireteamLeader "last member") and never follows the
 ## room routes, so it stays wherever it was (often outside the fence). Fold it into the strongest other team instead.
 func _merge_lone_survivors() -> void:
@@ -603,12 +724,16 @@ func _merge_lone_survivors() -> void:
 		for ft in _fireteams:
 			if ft == lone or ft.alive_members().is_empty():
 				continue
+			if _team_secure.has(ft):
+				continue # a SECURE team is not a merge target
 			if main == null or (ft.is_clearing_room() and not main.is_clearing_room()) \
 					or (ft.is_clearing_room() == main.is_clearing_room() and ft.alive_members().size() > main.alive_members().size()):
 				main = ft
 		if main == null:
 			continue
 		var b: SquadBot = lone.alive_members()[0]
+		if _team_secure.has(lone):
+			_secure_end(lone, "lone")
 		_note_room_fail(lone)
 		lone.cancel_room_clear()
 		_release_team_rooms(lone)
