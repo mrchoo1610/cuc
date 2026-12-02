@@ -344,6 +344,10 @@ const TASK_MOVE_RETARGET := 0.8 # do not push a new nav target for smaller chang
 const FOCUS_TARGETING_ALLY := 14.0
 const FOCUS_OFFICER := 10.0
 const FOCUS_SUPPORT_MG := 6.0
+## Enemy floor height above which a target counts as elevated (same threshold as killer_*_elev_* metrics).
+const ELEV_Y := 2.5
+## Extra score for visible elevated enemies (SwatDoctrine.elev_priority); 0 = off.
+var elev_priority := 0.0
 var fireteam: FireteamLeader = null
 var task_kind := TaskKind.NONE
 var task_pos := Vector3.ZERO
@@ -3097,6 +3101,8 @@ func _score_visible_enemy(bot: SquadBot, dist: float) -> float:
 			score += 8.0
 	if fireteam != null:
 		score += _fireteam_focus_bonus(bot)
+		if elev_priority > 0.0 and bot.global_position.y > ELEV_Y:
+			score += elev_priority
 	return score
 
 

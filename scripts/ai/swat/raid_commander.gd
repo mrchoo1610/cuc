@@ -120,6 +120,9 @@ func setup(
 	if _camp != null:
 		var bb := _camp.get_camp_bounds()
 		_camp_rect = Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z)
+	var elev_prio := doctrine.elev_priority if doctrine != null else 0.0
+	for b in _alive_swat():
+		b.elev_priority = elev_prio
 	_initial_swat = _alive_swat().size()
 	_abort_base = _initial_swat
 	_last_alive = _initial_swat
@@ -141,6 +144,7 @@ func setup(
 		"gate_assaults": 0, "gate_success": 0, "gate_fail": 0, "aborts": 0, "regroups": 0, "kia_by_phase": {},
 		"approach_count": 0, "approach_dist_sum": 0.0, "approach_time_sum": 0.0, "exposed_time": 0.0, "elev_kills": 0, "room_fail": 0,
 		"secure_count": 0, "secure_time_sum": 0.0, "secure_quiet_exit": 0, "secure_timeout": 0,
+		"elev_hold_count": 0, "elev_hold_time_sum": 0.0, "elev_hold_quiet_exit": 0, "elev_hold_timeout": 0,
 		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()
@@ -393,12 +397,20 @@ func _assault_support() -> Array:
 
 func _tick_breach(delta: float, swat: Array[SquadBot]) -> void:
 	if _gate_drill != null:
+		var prev_phase := _gate_drill.phase
 		_gate_drill.tick(delta)
+		var ES := Drills.GateAssaultDrill.Phase.ELEV_SUPPRESS
+		if prev_phase != ES and _gate_drill.phase == ES:
+			_log("Commander: gate ELEV_SUPPRESS start (%d elevated threats)" % _gate_drill.elev_threat_count)
+		elif prev_phase == ES and _gate_drill.phase != ES:
+			_log("Commander: gate ELEV_SUPPRESS end %s after %.1fs" % [_gate_drill.elev_hold_exit, _gate_drill.elev_hold_time])
 		if _gate_drill.phase == Drills.GateAssaultDrill.Phase.DONE:
+			_record_elev_hold()
 			metrics["gate_success"] = int(metrics["gate_success"]) + 1
 			_log("Commander: gate assault succeeded (%.1fs, %d lost, %d smokes)" % [_gate_drill.total_time, _gate_drill.losses, _gate_drill.smokes_thrown])
 			_enter_clear("foothold inside the perimeter")
 		elif _gate_drill.phase == Drills.GateAssaultDrill.Phase.FAILED:
+			_record_elev_hold()
 			metrics["gate_fail"] = int(metrics["gate_fail"]) + 1
 			_log("Commander: gate assault FAILED (%s)" % _gate_drill.fail_reason)
 			_failed_gates[_breach_gate_idx] = true
@@ -445,9 +457,23 @@ func _start_gate_drill(gate: Dictionary) -> void:
 			ft.begin_external("gate assault")
 	_gate_drill = Drills.GateAssaultDrill.new()
 	_gate_drill.setup(gate, assault, support, _camp, _nav_map, _proj_parent, _bm, _vfx_parent)
+	_gate_drill.elev_hold_max = doctrine.elev_suppress_time if doctrine != null else 0.0
 	_gate_attempts += 1
 	metrics["gate_assaults"] = int(metrics["gate_assaults"]) + 1
 	_log("Commander: GATE ASSAULT %s (attempt %d): %d assault / %d support" % [str(gate.get("side", "?")), _gate_attempts, assault.size(), support.size()])
+
+
+## Adds the finished gate drill's ELEV_SUPPRESS stats to the metrics (called on DONE / FAILED only).
+func _record_elev_hold() -> void:
+	var d := _gate_drill
+	if d == null or d.elev_holds <= 0:
+		return
+	metrics["elev_hold_count"] = int(metrics.get("elev_hold_count", 0)) + d.elev_holds
+	metrics["elev_hold_time_sum"] = float(metrics.get("elev_hold_time_sum", 0.0)) + d.elev_hold_time
+	if d.elev_hold_exit == "quiet":
+		metrics["elev_hold_quiet_exit"] = int(metrics.get("elev_hold_quiet_exit", 0)) + 1
+	elif d.elev_hold_exit == "timeout":
+		metrics["elev_hold_timeout"] = int(metrics.get("elev_hold_timeout", 0)) + 1
 
 
 func _end_gate_drill(reason: String) -> void:

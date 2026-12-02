@@ -28,6 +28,12 @@ extends Resource
 @export_range(0.0, 3.0) var prio_officer := 1.5
 @export_range(0.0, 3.0) var prio_threat_ally := 2.0
 
+# Elevated targets (Phase 9 B3); 0 = off. Appended at the end of GENES to keep old vectors readable.
+## Extra target score for visible enemies when the bot stands on elevation (tower top).
+@export_range(0.0, 30.0) var elev_priority := 0.0
+## Max seconds the gate drill waits for elevated threats to go quiet before the smoke/rush.
+@export_range(0.0, 20.0) var elev_suppress_time := 0.0
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -46,6 +52,8 @@ const GENES: Array = [
 	["stealth_patience", 0.0, 1.0],
 	["prio_officer", 0.0, 3.0],
 	["prio_threat_ally", 0.0, 3.0],
+	["elev_priority", 0.0, 30.0],
+	["elev_suppress_time", 0.0, 20.0],
 ]
 
 

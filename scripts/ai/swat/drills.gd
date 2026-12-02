@@ -609,7 +609,7 @@ class StackBreachDrill:
 class GateAssaultDrill:
 	extends RefCounted
 
-	enum Phase { SET_SUPPORT, SMOKE, RUSH, FOOTHOLD, DONE, FAILED }
+	enum Phase { SET_SUPPORT, ELEV_SUPPRESS, SMOKE, RUSH, FOOTHOLD, DONE, FAILED }
 
 	const STAGE_OUT := 8.0 # assault staging point: this far outside the gate
 	const SUPPORT_OUT := 11.0 # support spots: this far outside ...
@@ -622,6 +622,18 @@ class GateAssaultDrill:
 	const FOOTHOLD_MIN_IN := 2.5 # a foothold is at least this far inside the gate line
 	const FOOTHOLD_MAX_IN := 14.0
 	const COVER_SNAP := 5.0
+	const ELEV_QUIET := 3.0 # no elevated threat for this long ends ELEV_SUPPRESS
+	const ELEV_SEEN_WINDOW := 6.0 # an elevated enemy counts as a threat this long after it was last seen
+	const ELEV_MAX_RANGE := 70.0 # only elevated enemies within this flat range of the gate count
+
+	## Max seconds in ELEV_SUPPRESS (commander sets it from doctrine.elev_suppress_time); 0 = phase disabled.
+	var elev_hold_max := 0.0
+	var elev_hold_time := 0.0 # total seconds spent in ELEV_SUPPRESS
+	var elev_holds := 0
+	var elev_hold_exit := "" # "quiet" | "timeout"
+	var elev_threat_count := 0 # threats when ELEV_SUPPRESS started
+	var _elev_seen := {} # enemy bot -> total_time it was last seen by a drill member
+	var _elev_quiet_t := 0.0
 
 	var phase: Phase = Phase.SET_SUPPORT
 	var phase_time := 0.0
@@ -691,6 +703,7 @@ class GateAssaultDrill:
 		var a_alive := _alive(assault)
 		var s_alive := _alive(support)
 		losses = _start_alive - a_alive.size() - s_alive.size()
+		_update_elev_seen(a_alive, s_alive)
 		if a_alive.is_empty():
 			if s_alive.size() >= 2:
 				# the support becomes the assault element
@@ -719,6 +732,41 @@ class GateAssaultDrill:
 					b.set_task(SquadBot.TaskKind.BOUND, spot["pos"], spot["cover"], face_in, 1.0)
 				var ready := _all_near(a_alive, stage, 6.0) and _support_ready(s_alive)
 				if ready or phase_time >= SET_TIMEOUT:
+					if elev_hold_max > 0.0 and not elev_threats(_elev_seen, total_time, ELEV_SEEN_WINDOW).is_empty():
+						elev_holds += 1
+						_elev_quiet_t = 0.0
+						elev_threat_count = elev_threats(_elev_seen, total_time, ELEV_SEEN_WINDOW).size()
+						_set_phase(Phase.ELEV_SUPPRESS)
+					else:
+						_set_phase(Phase.SMOKE)
+			Phase.ELEV_SUPPRESS:
+				var threats := elev_threats(_elev_seen, total_time, ELEV_SEEN_WINDOW)
+				var stage := staging_pos()
+				var face_pt := Vector3.ZERO
+				var near_d := INF
+				for t in threats:
+					var tp: Vector3 = (t as Node3D).global_position
+					var d := _flat(tp, stage)
+					if d < near_d:
+						near_d = d
+						face_pt = tp
+				_task_support(s_alive, face_in, face_pt)
+				for i in a_alive.size():
+					var off := along * (float(i) - float(a_alive.size() - 1) * 0.5) * 1.6
+					var spot: Dictionary = _cover_near(_snap(stage + off), null)
+					var face := face_in
+					if face_pt != Vector3.ZERO:
+						face = face_pt - (spot["pos"] as Vector3)
+						face.y = 0.0
+						face = face.normalized() if face.length_squared() > 0.01 else face_in
+					a_alive[i].set_task(SquadBot.TaskKind.BOUND, spot["pos"], spot["cover"], face, 1.0)
+				elev_hold_time += delta
+				_elev_quiet_t = _elev_quiet_t + delta if threats.is_empty() else 0.0
+				if _elev_quiet_t >= ELEV_QUIET:
+					elev_hold_exit = "quiet"
+					_set_phase(Phase.SMOKE)
+				elif phase_time >= elev_hold_max:
+					elev_hold_exit = "timeout"
 					_set_phase(Phase.SMOKE)
 			Phase.SMOKE:
 				_task_support(s_alive, face_in)
@@ -758,11 +806,41 @@ class GateAssaultDrill:
 					_set_phase(Phase.DONE)
 
 
-	func _task_support(s_alive: Array[SquadBot], face_in: Vector3) -> void:
+	## Records elevated enemies that a drill member currently sees (hidden info is never used).
+	func _update_elev_seen(a_alive: Array[SquadBot], s_alive: Array[SquadBot]) -> void:
+		for group in [a_alive, s_alive]:
+			for m in group:
+				var raw: Variant = m._target_enemy
+				if raw == null or not is_instance_valid(raw) or not m._has_visual_los:
+					continue
+				var e := raw as SquadBot
+				if e == null or not e.is_alive():
+					continue
+				if e.global_position.y <= SquadBot.ELEV_Y or _flat(e.global_position, gate_pos) > ELEV_MAX_RANGE:
+					continue
+				_elev_seen[e] = total_time
+
+
+	## Keys of seen that were last seen within window, are still valid and alive (no is_alive method = alive).
+	static func elev_threats(seen: Dictionary, now: float, window: float) -> Array:
+		var out: Array = []
+		for k in seen:
+			if now - float(seen[k]) > window:
+				continue
+			if not is_instance_valid(k):
+				continue
+			if k.has_method("is_alive") and not k.is_alive():
+				continue
+			out.append(k)
+		return out
+
+
+	## face_override != ZERO: face that point instead of the gate mouth.
+	func _task_support(s_alive: Array[SquadBot], face_in: Vector3, face_override := Vector3.ZERO) -> void:
 		for i in s_alive.size():
 			var spot: Dictionary = _support_spots[i % _support_spots.size()] if not _support_spots.is_empty() else {"pos": s_alive[i].global_position, "cover": null}
 			var spot_pos: Vector3 = spot["pos"]
-			var face: Vector3 = gate_pos + inward * 6.0 - spot_pos
+			var face: Vector3 = (face_override if face_override != Vector3.ZERO else gate_pos + inward * 6.0) - spot_pos
 			face.y = 0.0
 			face = face.normalized() if face.length_squared() > 0.01 else face_in
 			var b := s_alive[i]

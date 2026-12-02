@@ -1314,9 +1314,46 @@ Code lưu ở branch `experiment/b1-staging` (commit `3fb0203`), main giữ code
 - `_pick_room_for()`: `score = d_entry + w_exposure · exposure(room)`; `exposure` = số mối đe dọa đã biết (intel, không dùng vị trí thật) có LOS tới đường đội → staging, +1 cho mỗi vị trí trên cao còn địch (theo intel) trong 40 m.
 - Hàm thuần `static func room_score(d_entry: float, exposure: float, w: float) -> float`.
 
-**B3. Hạ địch trên cao trước khi vào sân (12% KIA).**
-- Trong BREACH, trước khi assault qua cổng: DMR/SUPPORT ở overwatch nhận `hold_sector` nhắm tháp/mái có intel, tối đa `elev_suppress_time` giây, hoặc tới khi không còn mục tiêu trên cao có intel.
-- Kiểm chứng: `elev_kills` tăng, `killer_camp_elev_*` giảm.
+**B3. Hạ địch trên cao (tháp canh) — spec chi tiết (2026-12-02).**
+
+*Hiện trạng (mốc `20261202_dev60_s1_skill.json`):* `killer_camp_elev_ge30` ≈ 1.2 KIA/trận; `elev_kills` ≈ 3.2/trận. Địch trên cao = bot ở tháp canh (`EnemyCamp.get_tower_tops()`, nhóm garrison `"tower"`, y sàn = `tower_height`). Target profile `overwatch` (DMR) và `suppressor` (SUPPORT) đã cộng +10 / +12 cho nhóm `tower`; các lớp khác không ưu tiên. GateAssaultDrill: `SET_SUPPORT → SMOKE → RUSH → FOOTHOLD`, không chờ hạ tháp.
+
+Hai thay đổi, **mỗi cái điều khiển bằng 1 gene, mặc định 0 = hành vi cũ**, eval riêng bằng `--set=`:
+
+1. **Gene mới** (`swat_doctrine.gd`, thêm `@export_range` + **nối vào cuối** `GENES` để vector cũ vẫn đọc được):
+   - `elev_priority` khoảng 0–30, mặc định 0.
+   - `elev_suppress_time` khoảng 0–20 (giây), mặc định 0.
+   - `training/baseline_doctrine.tres` không cần sửa (thiếu key → mặc định 0).
+2. **B3a — ưu tiên mục tiêu trên cao (mọi phase).**
+   - `squad_bot.gd`: `const ELEV_Y := 2.5` (cùng ngưỡng với `killer_*_elev_*`), `var elev_priority := 0.0`.
+   - Trong `_score_visible_enemy()`, cuối hàm (sau `_fireteam_focus_bonus`): `if fireteam != null and elev_priority > 0.0 and bot.global_position.y > ELEV_Y: score += elev_priority`.
+     Hàm chỉ chấm địch **đang thấy**, nên không dùng thông tin ẩn.
+   - `raid_commander.gd` `setup()`: gán `b.elev_priority = doctrine.elev_priority` cho mọi SWAT bot (doctrine null → 0).
+3. **B3b — chờ hạ tháp trước khi rush qua cổng.**
+   - `drills.gd` `GateAssaultDrill`: thêm phase `ELEV_SUPPRESS` vào enum **giữa `SET_SUPPORT` và `SMOKE`** (`enum Phase { SET_SUPPORT, ELEV_SUPPRESS, SMOKE, RUSH, FOOTHOLD, DONE, FAILED }`).
+   - `var elev_hold_max := 0.0` (commander gán = `doctrine.elev_suppress_time` sau `setup()`); `const ELEV_QUIET := 3.0`, `const ELEV_SEEN_WINDOW := 6.0`, `const ELEV_MAX_RANGE := 70.0`.
+   - `var _elev_seen := {}` (enemy bot → `total_time` lần cuối có thành viên drill **đang thấy** nó: `m._target_enemy == e and m._has_visual_los`, e còn sống, `e.global_position.y > SquadBot.ELEV_Y`, khoảng cách 2D tới `gate_pos` ≤ `ELEV_MAX_RANGE`). Cập nhật mỗi tick ở mọi phase.
+   - Hàm thuần `static func elev_threats(seen: Dictionary, now: float, window: float) -> Array`: trả các key có `now − seen[k] ≤ window` và `is_instance_valid(k)` và còn sống (`k.is_alive()` nếu có method). Test dùng Object giả → cho phép key không phải SquadBot: nếu không có method `is_alive` thì coi là sống.
+   - `SET_SUPPORT`: khi `ready or phase_time >= SET_TIMEOUT`: nếu `elev_hold_max > 0` và `elev_threats(...)` không rỗng → `_set_phase(ELEV_SUPPRESS)`, ngược lại → `SMOKE` như cũ.
+   - `ELEV_SUPPRESS` mỗi tick:
+     - support: `_task_support(s_alive, face)` với `face` = hướng tới mối đe dọa gần nhất (thay `face_in`).
+     - assault: giữ task như `SET_SUPPORT` (BOUND/cover quanh staging) nhưng `face` = mối đe dọa gần nhất.
+     - Hàm `_task_support` hiện tự tính `face` về `gate_pos + inward*6`; thêm tham số tùy chọn `face_override := Vector3.ZERO` (≠ 0 → dùng hướng tới điểm đó).
+     - Thoát sang `SMOKE` khi `elev_threats(...)` rỗng liên tục `ELEV_QUIET` giây (biến `_elev_quiet_t`), hoặc `phase_time >= elev_hold_max`. Ghi `elev_hold_exit := "quiet" | "timeout"`.
+   - Đếm: `var elev_hold_time := 0.0` (tổng giây ở ELEV_SUPPRESS), `var elev_holds := 0`.
+4. **Metrics** (`raid_commander.gd`, khởi tạo 0 trong `metrics`, cộng vào `count_sum` của `eval_doctrine.gd`): `elev_hold_count`, `elev_hold_time_sum`, `elev_hold_quiet_exit`, `elev_hold_timeout`. Cộng khi gate drill kết thúc (DONE hoặc FAILED) từ các biến của drill.
+5. **Log**: `Commander: gate ELEV_SUPPRESS start (<n> elevated threats)` và `... end <quiet|timeout> after <s>s` (qua log của commander; drill có thể trả chuỗi để commander log, hoặc commander phát hiện đổi phase).
+6. **Test** (`tools/test_tuning.gd`):
+   - `elev_threats`: lọc theo cửa sổ thời gian; bỏ key đã free; rỗng → rỗng.
+   - Gene mới: `apply_overrides({"elev_priority": 50})` clamp về 30; `dim()` = 19; round-trip vẫn < 1e-5; `from_vector` với vector 17 phần tử cũ → 2 gene mới = 0.
+   - `GateAssaultDrill.Phase` có `ELEV_SUPPRESS` nằm giữa `SET_SUPPORT` và `SMOKE`.
+7. **Kiểm chứng (Opus)**: eval 60 seed so với `20261202_dev60_s1_skill.json`:
+   - B3a: `--set=elev_priority:15`.
+   - B3b: `--set=elev_suppress_time:12` (B3a tắt).
+   - Chẩn đoán kỳ vọng: `elev_kills` tăng, `killer_camp_elev_*` giảm; B3b: `elev_hold_count` > 0. Quyết định theo P9.2; gene được giữ thì cập nhật `baseline_doctrine.tres`.
+
+*Kết quả (2026-12-02): **BỎ cả B3a và B3b** (gene giữ mặc định 0).* Mục tiêu phụ đạt (KIA do tháp −0.4, gate_success 0.63 → 0.78/0.83, vào CLEAR 88% → 97–98%), nhưng KIA tổng +0.6–0.7 vì đội vào sân nhiều hơn rồi chết ở `CLEAR/CLEARING:APPROACH_in` (+0.5). B3a fitness −16.6 [−32.9, −2.0]. Chi tiết: `docs/tuning-log.md`.
+→ Nút thắt kế tiếp: quãng **sân → cửa phòng** trong CLEAR.
 
 **B4. BREACH lâu (110 s) và `BREACH/BOUNDING_out` (15% KIA).**
 - `t_gate` TB 97 s → phần lớn BREACH là di chuyển tới cổng. Sweep `bound_length`, `aggression`, `bound_timeout` ở Bước C trước; chỉ sửa code nếu sweep không cải thiện.
