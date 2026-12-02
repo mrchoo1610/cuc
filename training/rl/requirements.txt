@@ -1,0 +1,9 @@
+# Python environment for Reinforcement Learning (Godot RL Agents + Stable-Baselines3 + ONNX export).
+# Python 3.12. Create:  py -3.12 -m venv .venv-rl ; .\.venv-rl\Scripts\pip install -r training\rl\requirements.txt
+# After the first working install, pin every package with:  pip freeze > training\rl\requirements.lock.txt
+godot-rl==0.8.1
+stable-baselines3
+torch
+onnx
+onnxruntime
+tensorboard

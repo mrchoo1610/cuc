@@ -68,9 +68,30 @@ Mô phỏng chiến đấu tổ đội chiến thuật góc nhìn trên cao (Low
 
 ---
 
+## Môi trường phát triển
+
+| Thành phần | Phiên bản / quy ước |
+|---|---|
+| Engine | **Godot 4.7.2-stable, bản thường (không .NET)**, chỉ GDScript |
+| Biến môi trường | `GODOT` = đường dẫn tới `Godot_v4.7.2-stable_win64_console.exe` (các file `.bat` và lệnh test dùng biến này) |
+| Git | `core.autocrlf=false`, xuống dòng do `.gitattributes` quyết định (LF; `.bat` là CRLF) |
+| Git LFS | Bắt buộc cài (`git lfs install`). File nhị phân **mới hoặc sửa** (`.glb`, `.png`, `.blend`, âm thanh, font, `.onnx`) tự vào LFS |
+| Editor | Tôn trọng `.editorconfig` (tab cho `.gd`, LF, UTF-8) |
+| Python (RL, tùy chọn) | Python 3.12, venv `.venv-rl/`, `training/rl/requirements.txt` |
+
+Thiết lập máy mới (một lần):
+
+```powershell
+git lfs install
+git config core.autocrlf false
+[Environment]::SetEnvironmentVariable("GODOT", "<đường dẫn>\Godot_v4.7.2-stable_win64_console.exe", "User")
+```
+
+Chạy toàn bộ test: `run_tests.bat` (headless, giống CI), `run_tests.bat --all` (thêm các test chạy có cửa sổ), hoặc `run_tests.bat test_camp test_room_entry` (chỉ test được chỉ định). Log nằm ở `tmp/test-logs/`. CI (GitHub Actions, `.github/workflows/tests.yml`) chạy bộ headless trên mỗi push/PR.
+
 ## Chạy và kiểm thử (CLI / Headless)
 
-Mở project trực tiếp bằng **Godot 4.7+**, hoặc chạy các script kiểm thử tự động trong `tools/` bằng dòng lệnh:
+Mở project trực tiếp bằng **Godot 4.7.2**, hoặc chạy các script kiểm thử tự động trong `tools/` bằng dòng lệnh:
 
 ```powershell
 # Kiểm tra toàn bộ clip, AnimationTree, track xương và khớp timer gameplay

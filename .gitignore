@@ -22,3 +22,12 @@ mono_crash.*.json
 Thumbs.db
 *.tmp
 *.log
+
+# Python / RL training
+.venv*/
+__pycache__/
+*.pyc
+training/rl/runs/
+
+# Scratch
+tmp/

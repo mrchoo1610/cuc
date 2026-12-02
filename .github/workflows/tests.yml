@@ -1,0 +1,52 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  godot-headless-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          chmod +x godot
+
+      - name: Import project
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: Run headless tests
+        run: |
+          fail=0
+          for t in validate_anims test_phase5_6 test_room_entry test_camp test_phase4 test_anim_suite; do
+            echo "::group::$t"
+            # --fixed-fps only for the anim suite; test_camp fails with it (navmesh sync after bake)
+            fps=""; [ "$t" = "test_anim_suite" ] && fps="--fixed-fps 60"
+            if ~/godot/godot --headless --path . $fps --script "res://tools/$t.gd"; then
+              echo "[PASS] $t"
+            else
+              echo "::error::[FAIL] $t"; fail=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $fail
