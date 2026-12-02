@@ -13,6 +13,7 @@ extends RefCounted
 ## suppression_resist_add added to the class suppression_resist
 ## bandage_mult          multiplier on bandage time
 ## ap_rounds_chance      chance a bot carries AP rounds (armor_pen = max(pen, AP_PEN))
+## blind_fire_rate       (optional, default 0) starts / s of a blind-fire burst while pinned in cover (Phase 9 E2)
 
 const AP_PEN := 0.75
 ## Legacy behaviour (armor_profile == ""): fixed plate threshold and full plate coverage.
@@ -26,8 +27,8 @@ const PROFILES := {
 	"swat": {"helmet_deflect": 0.45, "plates": 2, "plate_coverage": 0.70, "plate_rating": 0.70, "spread_mult": 0.80, "reaction": [0.30, 0.50], "suppression_resist_add": 0.55, "bandage_mult": 0.65, "ap_rounds_chance": 0.0},
 	"swat_breacher": {"inherit": "swat", "plates": 3, "helmet_deflect": 0.55},
 	"swat_marksman": {"inherit": "swat", "helmet_deflect": 0.35},
-	"conscript": {"helmet_deflect": 0.08, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 2.80, "reaction": [1.05, 1.60], "suppression_resist_add": -0.30, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
-	"guard": {"helmet_deflect": 0.15, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 1.90, "reaction": [0.70, 1.00], "suppression_resist_add": 0.0, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
+	"conscript": {"helmet_deflect": 0.08, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 2.80, "reaction": [1.05, 1.60], "suppression_resist_add": -0.30, "bandage_mult": 1.30, "ap_rounds_chance": 0.0, "blind_fire_rate": 0.6},
+	"guard": {"helmet_deflect": 0.15, "plates": 0, "plate_coverage": 0.0, "plate_rating": 0.0, "spread_mult": 1.90, "reaction": [0.70, 1.00], "suppression_resist_add": 0.0, "bandage_mult": 1.30, "ap_rounds_chance": 0.0, "blind_fire_rate": 0.3},
 	"veteran": {"helmet_deflect": 0.25, "plates": 1, "plate_coverage": 0.70, "plate_rating": 0.50, "spread_mult": 1.00, "reaction": [0.40, 0.60], "suppression_resist_add": 0.20, "bandage_mult": 1.30, "ap_rounds_chance": 0.0},
 	"officer": {"inherit": "veteran", "ap_rounds_chance": 1.0},
 }

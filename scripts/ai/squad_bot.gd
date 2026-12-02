@@ -28,6 +28,10 @@ enum BodyPart {
 const MOVE_TEMPO := 0.7 # movement speed multiplier
 const FIRE_TEMPO := 1.6 # fire interval multiplier (>1 = slower fire)
 const PAUSE_TEMPO := 1.6 # longer pause between bursts
+const BLIND_FIRE_SPREAD := 0.12 # extra spread (rad) of a round fired without looking
+const BLIND_FIRE_MEMORY := 6.0 # s since the threat was last seen; older = nothing to spray at
+const BLIND_FIRE_HEIGHT := 1.45 # weapon held over low cover
+const BLIND_FIRE_SIDE := 0.6 # weapon held around the edge of tall cover
 const BANDAGE_TIME := 3.5 # seconds of uninterrupted bandaging to stop bleeding
 const BANDAGE_MAX_SUPPRESSION := 0.7 # to start bandaging
 const BANDAGE_KEEP_SUPPRESSION := 0.92 # to keep bandaging
@@ -120,6 +124,11 @@ var spread_mult := 1.0
 var reaction_min := 0.0
 var reaction_max := 0.0
 var has_ap_rounds := false
+## Phase 9 E2: blind fire. Rate (starts / s) at which a pinned garrison bot holds its weapon over / around cover and
+## sprays at the last known threat without looking (from the armour profile; 0 = never, SWAT / veterans).
+var blind_fire_rate := 0.0
+var blind_fire_rounds := 0
+var _blind_fire_timer := 0.0
 var _reaction_timer := 0.0
 var _reaction_target: SquadBot = null
 var _reaction_stamp := -99.0
@@ -1041,6 +1050,7 @@ func _apply_armor_profile() -> void:
 	reaction_min = 0.0
 	reaction_max = 0.0
 	has_ap_rounds = false
+	blind_fire_rate = 0.0
 	if armor_profile == "":
 		return
 	var prof := ArmorProfiles.get_profile(armor_profile)
@@ -1059,6 +1069,7 @@ func _apply_armor_profile() -> void:
 	bandage_time *= float(prof["bandage_mult"])
 	var ap_chance := float(prof.get("ap_rounds_chance", 0.0))
 	has_ap_rounds = ap_chance >= 1.0 or (ap_chance > 0.0 and randf() < ap_chance)
+	blind_fire_rate = float(prof.get("blind_fire_rate", 0.0))
 
 
 ## Re-applies class/profile stats after armor_profile was changed on a live bot (tools / 5v5 experiments).
@@ -2622,7 +2633,9 @@ func _process_combat(delta: float) -> void:
 	if bleeding and _is_protected_from(_last_known_enemy_pos) and dist_to_threat > 5.5:
 		return
 	if is_in_cover and (suppression > 0.72 or _pinned_duck_timer > 0.0) and dist_to_threat > 5.5:
+		_process_blind_fire(delta)
 		return
+	_blind_fire_timer = 0.0
 
 	if _try_throw_flashbang():
 		return
@@ -2699,6 +2712,47 @@ func _process_combat(delta: float) -> void:
 		if _burst_remaining <= 0:
 			_burst_shots_fired = 0
 			_burst_pause = (randf_range(0.45, 0.85) + suppression * 0.40) * PAUSE_TEMPO
+
+
+## Phase 9 E2: a pinned garrison bot (in cover, suppressed) may spray a burst at the last known threat without
+## exposing itself: weapon over low cover or around the edge of tall cover, very wide spread, no aiming.
+func _process_blind_fire(delta: float) -> void:
+	if blind_fire_rate <= 0.0 or garrison == null or routing or _last_seen_timer > BLIND_FIRE_MEMORY:
+		_blind_fire_timer = 0.0
+		return
+	if _blind_fire_timer <= 0.0:
+		if _burst_pause > 0.0 or randf() >= 1.0 - exp(-blind_fire_rate * delta):
+			return
+		_blind_fire_timer = randf_range(0.8, 1.6)
+		_log_event("blind_fire", {"suppression": snappedf(suppression, 0.01), "dist": snappedf(global_position.distance_to(_last_known_enemy_pos), 0.1)})
+	_blind_fire_timer -= delta
+	if _blind_fire_timer <= 0.0:
+		_burst_pause = randf_range(1.0, 2.0)
+	if _fire_cooldown > 0.0:
+		return
+	var aim := _last_known_enemy_pos + Vector3(0.0, 1.25, 0.0)
+	var origin := _blind_fire_origin(aim)
+	if origin == Vector3.INF:
+		return
+	_fire_one_round(aim, false, origin, BLIND_FIRE_SPREAD)
+	blind_fire_rounds += 1
+	_fire_cooldown = fire_interval * (1.7 if arm_injured else 1.0)
+
+
+## Muzzle position for blind fire: over the cover, else around either side. INF when every option is blocked.
+func _blind_fire_origin(aim: Vector3) -> Vector3:
+	var base := global_position + Vector3(0.0, BLIND_FIRE_HEIGHT, 0.0)
+	var flat := aim - base
+	flat.y = 0.0
+	if flat.length_squared() < 0.01:
+		return Vector3.INF
+	var fwd := flat.normalized()
+	var side := Vector3(-fwd.z, 0.0, fwd.x) * BLIND_FIRE_SIDE
+	for o in [base, base + side, base - side]:
+		var origin: Vector3 = o
+		if _point_has_los_to(origin, origin + (aim - origin).normalized() * 1.6):
+			return origin
+	return Vector3.INF
 
 
 ## A routing bot only shoots back at an enemy in sight within 8 m.
@@ -2791,11 +2845,11 @@ func _switch_to_sidearm() -> void:
 	_update_overhead_ui()
 
 
-func _fire_one_round(aim_pos: Vector3, direct_los: bool) -> void:
+func _fire_one_round(aim_pos: Vector3, direct_los: bool, origin_override := Vector3.INF, extra_spread := 0.0) -> void:
 	if _projectile_parent == null:
 		return
 	ammo -= 1
-	var origin := _muzzle_point.global_position
+	var origin := _muzzle_point.global_position if origin_override == Vector3.INF else origin_override
 	var dir := (aim_pos - origin).normalized()
 
 	# Stochastic spread: moving, suppression, burst bloom, arm injury, and bleedout increase spread
@@ -2806,7 +2860,7 @@ func _fire_one_round(aim_pos: Vector3, direct_los: bool) -> void:
 	var cover_pen := 0.014 if (_target_enemy and _target_enemy.is_in_cover) else 0.0
 	var arm_mult := 2.0 if arm_injured else 1.0
 	var bleed_pen := 0.030 if bleeding else 0.0
-	var spread := (base_spread * arm_mult) + move_pen + supp_pen + burst_pen + blind_pen + cover_pen + bleed_pen
+	var spread := (base_spread * arm_mult) + move_pen + supp_pen + burst_pen + blind_pen + cover_pen + bleed_pen + extra_spread
 	var pellets := maxi(1, int(_weapon_spec.get("pellet_count", 1)))
 	var tracer_col := Color(0.35, 0.85, 1.0) if team == 0 else Color(1.0, 0.48, 0.22)
 	var first_dir := dir

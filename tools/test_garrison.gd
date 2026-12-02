@@ -75,6 +75,8 @@ func _run() -> void:
 	await _test_body_seen()
 	print("== 6c. radio net (no camp-wide intel)")
 	await _test_radio_net()
+	print("== 6d. blind fire")
+	await _test_blind_fire()
 	print("== 7. surrender")
 	await _test_surrender()
 	print("== 8. regression (no garrison)")
@@ -616,6 +618,62 @@ func _test_radio_net() -> void:
 	_ok(on_net_intel >= 1, "radio: no radio-net bot got the relayed contact")
 	_ok(leaked == 0, "radio: %d off-net bots far from the reporter got intel" % leaked)
 	print("    on-net with intel %d, off-net leaks %d" % [on_net_intel, leaked])
+
+
+## Phase 9 E2: a pinned garrison bot with blind_fire_rate > 0 sprays at the last known threat; rate 0 (veteran /
+## SWAT) or no garrison never does. Bots are held (ready_hold) so only _process_blind_fire drives the shots.
+func _test_blind_fire() -> void:
+	await _fresh(993, false)
+	_park_swat_far()
+	var target := (_swats()[0] as SquadBot).global_position
+	var shooter: SquadBot = null
+	var vet: SquadBot = null
+	for e in _enemies():
+		var b := e as SquadBot
+		if not b.is_combatant():
+			continue
+		if shooter == null and b.blind_fire_rate > 0.0:
+			shooter = b
+		elif vet == null and b.blind_fire_rate <= 0.0:
+			vet = b
+	_ok(shooter != null, "blind: no conscript / guard with blind_fire_rate > 0")
+	_ok(vet != null, "blind: no veteran / officer with blind_fire_rate 0")
+	if shooter == null or vet == null:
+		return
+	var conscript_rate := float(ArmorProfiles.get_profile("conscript").get("blind_fire_rate", 0.0))
+	_ok(conscript_rate > float(ArmorProfiles.get_profile("guard").get("blind_fire_rate", 0.0)), "blind: conscript rate must exceed guard rate")
+	_ok(float(ArmorProfiles.get_profile("swat").get("blind_fire_rate", 0.0)) == 0.0, "blind: SWAT must never blind fire")
+	shooter.blind_fire_rate = 5.0 # near-certain start inside the test window
+	var ammo0: int = shooter.ammo + shooter.spare_mags.reduce(func(acc, m): return acc + int(m), 0)
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	for _i in int(3.0 / dt):
+		for b in [shooter, vet]:
+			b._last_known_enemy_pos = target
+			b._last_seen_timer = 0.5
+			b._process_blind_fire(dt)
+		await physics_frame
+	var ammo1: int = shooter.ammo + shooter.spare_mags.reduce(func(acc, m): return acc + int(m), 0)
+	_ok(shooter.blind_fire_rounds > 0, "blind: pinned conscript / guard never blind fired")
+	_ok(ammo1 < ammo0, "blind: blind fire must use ammunition")
+	_ok(vet.blind_fire_rounds == 0, "blind: rate-0 bot fired %d blind rounds" % vet.blind_fire_rounds)
+	# stale intel: nothing to spray at
+	var before := shooter.blind_fire_rounds
+	shooter._blind_fire_timer = 0.0
+	for _i in int(2.0 / dt):
+		shooter._last_seen_timer = SquadBot.BLIND_FIRE_MEMORY + 1.0
+		shooter._process_blind_fire(dt)
+		await physics_frame
+	_ok(shooter.blind_fire_rounds == before, "blind: fired with threat intel older than BLIND_FIRE_MEMORY")
+	# no garrison (5v5): never
+	var g := shooter.garrison
+	shooter.garrison = null
+	for _i in int(2.0 / dt):
+		shooter._last_seen_timer = 0.5
+		shooter._process_blind_fire(dt)
+		await physics_frame
+	shooter.garrison = g
+	_ok(shooter.blind_fire_rounds == before, "blind: fired without a garrison")
+	print("    blind rounds %d (ammo %d -> %d)" % [shooter.blind_fire_rounds, ammo0, ammo1])
 
 
 func _test_body_seen() -> void:

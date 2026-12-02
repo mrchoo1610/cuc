@@ -47,6 +47,13 @@ States: `< 10` and a SWAT with LOS <= 6 m -> SURRENDER; `< 25` -> ROUT (until >=
 - **ROUT:** run to the rally point (HQ hall centre, else the camp point farthest from the nearest SWAT), only shoots a SWAT <= 8 m with LOS. Ends when at the rally point, 10 s without being shot at and morale >= 35; then `post` at the rally point. Events `routed` / `rallied`.
 - **SURRENDER:** stops, drops the weapon, `disarmed = true`, crouches, overhead label `SURR`, ignored by SWAT perception (`is_combatant()` false). Event `surrendered`. Counts as neutralized.
 
+## Blind fire (Phase 9 E2, `SquadBot._process_blind_fire`)
+A garrison bot pinned in cover (suppression > 0.72 or pinned duck, threat > 5.5 m) that normally holds fire may instead
+spray a 0.8-1.6 s burst at the last known threat (seen within `BLIND_FIRE_MEMORY = 6 s`): weapon held over the cover
+(1.45 m) or around either edge (0.6 m), +0.12 rad spread, no reaction delay, 1-2 s pause after. Rate per profile
+(`blind_fire_rate`, starts / s): conscript 0.6, guard 0.3, veteran / officer / SWAT 0. Not in 5v5 (no garrison).
+Counter `blind_fire_rounds`, log event `blind_fire`. No dedicated animation (known issue).
+
 ## HUD / debug
 - Line `Alert: COMBAT (t=42s) | Morale avg 48 | Rout 3 | Surr 1 | Neutralized 34/50` (t = time in the current level, Rout = bots routing now).
 - Key `G`: `force_level((level + 1) % 4)`. Every level change is logged with its reason, e.g. `Alert CALM -> ALERT: GUNSHOT_LOUD by S1-2 @ (x,z)`.
