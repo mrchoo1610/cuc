@@ -69,6 +69,9 @@ class StackBreachDrill:
 	const RG_BACK := 4.0
 	## Commander sets these: rear_guard_r (SwatDoctrine gene, 0 = off), the camp's cover points and rooms.
 	var rear_guard_r := 0.0
+	## Commander sets these from SwatDoctrine (P9.18); defaults are the old constants.
+	var screen_min_dist := SCREEN_MIN_DIST
+	var resmoke_cd_max := RESMOKE_CD
 	var cover_points: Array = []
 	var rooms: Array = []
 	var rear_guard: SquadBot = null
@@ -607,7 +610,7 @@ class StackBreachDrill:
 		for m in members:
 			c += m.global_position
 		c /= float(members.size())
-		if Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length() < SCREEN_MIN_DIST:
+		if Vector2(c.x - _entry_outside.x, c.z - _entry_outside.z).length() < screen_min_dist:
 			return 0
 		var threats := known_threats(members)
 		var thrown := 0
@@ -636,7 +639,7 @@ class StackBreachDrill:
 			if SmokeGrenade.blocks_segment(m.global_position + eye, threat + eye):
 				continue
 			var sp := screen_point(m.global_position, _entry_outside, threat)
-			_resmoke_cd = RESMOKE_CD
+			_resmoke_cd = resmoke_cd_max
 			var used: Array[SquadBot] = []
 			if _throw_smoke_at(members, sp, used) and log_cb.is_valid():
 				log_cb.call("%s RESMOKE (under fire) at (%.0f, %.0f)" % [room.room_id, sp.x, sp.z])

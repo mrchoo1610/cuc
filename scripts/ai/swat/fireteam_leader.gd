@@ -34,6 +34,8 @@ var mode: Mode = Mode.TRAVEL
 var spacing := 3.0 # doctrine.formation_spacing (Phase 5)
 var bound_length := 8.5 # doctrine.bound_length (Phase 5)
 var aggression := 0.70 # doctrine.aggression (Phase 5): scales push cadence & leap distance
+var bound_timeout := BOUND_TIMEOUT # doctrine.bound_timeout (P9.18); non-press bounds only
+var cohesion_factor := COHESION_FACTOR # doctrine.cohesion_factor (P9.18)
 var travel_speed := 0.65 # tactical walking pace in TRAVEL
 var route_idx := 0
 var formation_type: Formation.Type = Formation.Type.WEDGE
@@ -125,6 +127,8 @@ func apply_doctrine(d: SwatDoctrine) -> void:
 	spacing = d.formation_spacing
 	bound_length = d.bound_length
 	aggression = d.aggression
+	bound_timeout = d.bound_timeout
+	cohesion_factor = d.cohesion_factor
 
 
 func alive_members() -> Array[SquadBot]:
@@ -474,7 +478,7 @@ func _tick_travel(alive: Array[SquadBot], delta: float) -> void:
 		_spread_max = maxf(_spread_max, spread)
 		_spread_sum += spread
 		_spread_n += 1
-	var wait := worst > spacing * COHESION_FACTOR
+	var wait := worst > spacing * cohesion_factor
 	if wait:
 		_wait_t += delta
 		if _wait_t > COHESION_GIVEUP and worst_bot != null:
@@ -543,7 +547,7 @@ func _tick_bounding(alive: Array[SquadBot], delta: float) -> void:
 				break
 	var press := _has_momentum(alive)
 	var eff_ow_ready := 0.25 if press else OVERWATCH_READY_TIME
-	var eff_timeout := 3.5 if press else BOUND_TIMEOUT
+	var eff_timeout := 3.5 if press else bound_timeout
 	if (mover_done and _ow_ready_t >= eff_ow_ready) or _bound_t >= eff_timeout:
 		_mover = 1 - _mover
 		_swaps += 1

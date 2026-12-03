@@ -1667,3 +1667,101 @@ Hằng số: `EXPOSE_MAX_R := 60.0`, `EXPOSE_SAMPLES := [0.25, 0.5, 0.75, 1.0]`,
 - Smoke: `run_scenario.gd` preset 2, seed 2000–2002, `--set=w_exposure:15` → không lỗi script; báo `room_pick_count`, `room_pick_exposed`, `room_pick_diverted` (có thể = 0 nếu không có intel lúc chọn — ghi lại).
 - Gene 0 không đổi hành vi.
 - Eval (Opus): `w_exposure` 10 và 25 vs mốc gộp 4 file (P9.2 cập nhật 2026-12-03).
+
+## P9.18 Bước C — Doctrine v2 và sweep độ nhạy (spec chi tiết 2026-12-03, thay P9.5)
+*Mục tiêu:* biến các hằng số chiến thuật hardcode thành gene, rồi đo gene nào thực sự ảnh hưởng kết quả. Gene không ảnh hưởng thì đóng băng, không đưa vào ES (Bước D).
+Bỏ khỏi P9.5: `staging_max_dist` (B1 đã bỏ); `w_exposure` đã có sẵn (B2).
+
+### 1. Doctrine v2 (`scripts/ai/swat/swat_doctrine.gd`)
+- **Xóa 5 gene chết** khỏi `GENES` và xóa biến `@export`: `suppress_bias`, `frag_min_targets_x2`, `stealth_patience`, `prio_officer`, `prio_threat_ally`.
+  Trước khi xóa, kiểm tra lại bằng grep: ngoài `swat_doctrine.gd` không file nào trong `scripts/` hay `tools/` đọc chúng. Xóa các dòng đó trong `training/baseline_doctrine.tres` và `training/best_doctrine.tres`.
+- **Thêm 8 gene** vào cuối `GENES`, theo thứ tự dưới. Giá trị mặc định của biến bằng hằng số hiện tại, để hành vi không đổi:
+
+  | Gene | Khoảng | Mặc định | Thay cho | Chỗ dùng |
+  |---|---|---|---|---|
+  | `room_start_dist` | 10–60 | 45.0 | `RaidCommander.ROOM_START_DIST` | `raid_commander.gd` (`d_entry <= ROOM_START_DIST`) |
+  | `drill_trigger_dist` | 8–30 | 14.0 | `RaidCommander.DRILL_TRIGGER_DIST` | `raid_commander.gd` (gate drill) |
+  | `secure_max` | 4–30 | 12.0 | `RaidCommander.SECURE_MAX` | `_secure_tick` (SECURE thường; yard vẫn dùng `yard_secure_max`) |
+  | `secure_quiet` | 1–10 | 4.0 | `RaidCommander.SECURE_QUIET` | `_secure_tick` |
+  | `screen_min_dist` | 4–16 | 8.0 | `StackBreachDrill.SCREEN_MIN_DIST` | `drills.gd` |
+  | `resmoke_cd` | 1.5–8 | 3.0 | `StackBreachDrill.RESMOKE_CD` | `drills.gd` |
+  | `bound_timeout` | 3–12 | 7.0 | `FireteamLeader.BOUND_TIMEOUT` | `fireteam_leader.gd` (chỉ nhánh không `press`; nhánh `press` giữ 3.5) |
+  | `cohesion_factor` | 1.5–4 | 2.5 | `FireteamLeader.COHESION_FACTOR` | `fireteam_leader.gd` |
+
+- Giữ các hằng số cũ làm fallback khi `doctrine == null`. Cách nối dây:
+  - `RaidCommander`: đọc `doctrine.<gene> if doctrine != null else <CONST>` tại chỗ dùng. Có thể dùng hàm helper nhỏ.
+  - `StackBreachDrill`: thêm biến instance `screen_min_dist := SCREEN_MIN_DIST` và `resmoke_cd_max := RESMOKE_CD`. Đặt tên khác `_resmoke_cd` đang có. Commander gán cạnh dòng `rear_guard_r`.
+  - `FireteamLeader`: thêm biến `bound_timeout := BOUND_TIMEOUT` và `cohesion_factor := COHESION_FACTOR`, gán trong `apply_doctrine()`.
+- `dim()` = 24 − 5 + 8 = **27**. Cập nhật mọi check `dim() == 24` trong `tools/test_tuning.gd`.
+- Gene cũ có giá trị 0 = tắt (`elev_*`, `ammo_*`, `rear_guard_r`, `yard_secure_max`, `w_exposure`) giữ nguyên.
+
+### 2. Sweep (`tools/analysis/sweep_doctrine.py`, Python stdlib)
+- Gọi `tools/eval_doctrine.gd` cho từng giá trị gene:
+  `--doctrine=res://training/baseline_doctrine.tres --seeds=<S> --start_seed=2000 --preset=2 --jobs=<J> --set=<gene>:<v> --out=res://training/evals/sweep/<gene>_<v>.json`
+  - Godot exe lấy từ biến môi trường `GODOT`, nếu không có thì dùng đường dẫn mặc định giống `run_tests.bat`.
+  - Format `<v>` bằng `%g`.
+- **Bỏ qua lần chạy đã có file kết quả.** Nhờ đó có thể resume sau khi dừng; thêm `--force` để chạy lại.
+- CLI:
+  ```
+  python tools/analysis/sweep_doctrine.py run --genes=room_start_dist,drill_trigger_dist --values=5 --seeds=30 --jobs=6 [--force] [--dry-run]
+  python tools/analysis/sweep_doctrine.py report --base=<f1,f2,...> [--genes=...] [--out=docs/sweep-report.md]
+  ```
+  - `--genes` mặc định là danh sách ưu tiên `DEFAULT_GENES` (mục 3).
+  - Danh sách khoảng gene và mặc định khai báo trong `GENE_SPACE` của script, khớp `swat_doctrine.gd`. Test so khớp 2 nơi này (mục 4).
+- **Hàm thuần**, có test:
+  - `value_grid(lo, hi, default, n) -> list[float]`:
+    - Trả `n` giá trị đều trên [lo, hi], gồm 2 đầu mút, làm tròn 3 chữ số thập phân.
+    - Bỏ giá trị cách `default` < 2% độ rộng khoảng, vì mặc định đã có trong mốc.
+    - `n` < 2 → `[lo, hi]`.
+  - `sweep_files(gene, values, root)` trả đường dẫn file theo quy ước trên.
+  - `classify(rows, noise)`: `rows` = list `{value, fit_mean, fit_lo, fit_hi, kia_mean, kia_lo, kia_hi, win_mean, rooms_mean}` (delta so với mốc). Trả về:
+    - `"CANDIDATE"` nếu có giá trị với `fit_lo > 0`, hoặc `kia_hi < 0` và `win_mean >= 0`;
+    - `"HARMFUL_EDGE"` nếu có giá trị với `fit_hi < 0` nhưng không có giá trị nào CANDIDATE. Gene này có ảnh hưởng, giữ cho ES, khoảng có thể thu hẹp;
+    - `"FREEZE"` nếu (max − min của `fit_mean`) < `noise`;
+    - `"WEAK"` cho các trường hợp còn lại.
+    - `noise` mặc định 15.0. [Inference] Gần mức lệch 11 fitness giữa 2 lần chạy 60 seed của cùng mốc, cộng thêm biên vì 30 seed nhiễu hơn.
+- Lệnh `report`:
+  - Mỗi gene: so mỗi file sweep với mốc gộp `--base` bằng `compare_evals.merge_runs`, `paired` và `analyse` (import module, không gọi subprocess). Ghép cặp theo các seed chung.
+  - In bảng Markdown cho từng gene: `value | Δfitness [CI] | ΔKIA [CI] | Δwin | Δrooms`, rồi dòng `→ <CLASS>`.
+  - Cuối báo cáo: bảng tổng `gene | class | best value (Δfitness lớn nhất)`.
+  - File sweep chưa có thì ghi `missing` và bỏ qua; không báo lỗi.
+
+### 3. Danh sách gene sweep (`DEFAULT_GENES`, theo thứ tự ưu tiên)
+`room_start_dist, drill_trigger_dist, screen_min_dist, resmoke_cd, secure_max, secure_quiet, bound_timeout, cohesion_factor, bound_length, aggression, formation_spacing, abort_casualty_ratio, u_smoke, u_flash, u_frag`.
+- Không sweep:
+  - Gene "0 = tắt": đã eval riêng.
+  - `peel_threshold`: B5, cơ chế chưa bao giờ kích hoạt.
+  - `w_*` planner: để sau, chỉ làm nếu còn thời gian.
+- [Inference] Ước tính: 5 giá trị × 30 seed = 150 trận ≈ 23 phút/gene. 15 gene ≈ 6 giờ (chạy qua đêm, có resume).
+
+### 4. Tests
+- `tools/test_tuning.gd`:
+  - `dim() == 27`.
+  - Round-trip vector vẫn PASS.
+  - Doctrine mới tạo có 8 gene mới bằng đúng hằng số cũ. So trực tiếp với `RaidCommander.ROOM_START_DIST`, `Drills.StackBreachDrill.SCREEN_MIN_DIST`, `FireteamLeader.BOUND_TIMEOUT`, …
+  - 5 gene chết không còn trong `GENES`.
+  - `FireteamLeader.apply_doctrine` gán `bound_timeout` và `cohesion_factor`.
+  - `--set=room_start_dist:20` qua `apply_overrides` → 20; giá trị 100 bị clamp về 60.
+- `tools/analysis/test_sweep_doctrine.py` (unittest):
+  - `value_grid`: đầu mút, bỏ giá trị gần mặc định, `n` = 1.
+  - `classify`: đủ 4 nhánh.
+  - `sweep_files`: tên file.
+  - `GENE_SPACE` khớp `GENES` trong `swat_doctrine.gd`. Parse file `.gd` bằng regex `\["(\w+)", ([\d.]+), ([\d.]+)\]`; mọi gene trong `GENE_SPACE` có cùng khoảng.
+- `run_tests.bat` ALL PASSED.
+
+### 5. Kiểm chứng (Opus)
+1. Hành vi không đổi:
+   - Eval baseline 60 seed sau refactor (`--tag=v2_base`), so với mốc gộp 4 file. Kỳ vọng mọi CI chứa 0.
+   - [Inference] Sim không tất định giữa các lần chạy, nên không so từng trận.
+   - Nếu khác có ý nghĩa: tìm lỗi nối dây trước khi sweep.
+   - Nếu không khác: `v2_base` thành file thứ 5 của mốc gộp.
+2. `sweep_doctrine.py run` chạy nền, rồi chạy `report` với mốc gộp, ghi vào `docs/tuning-log.md`.
+3. Gene CANDIDATE:
+   - Eval lại 60 seed ở giá trị tốt nhất.
+   - KEEP theo P9.2 → cập nhật `baseline_doctrine.tres`.
+   - [Inference] Chọn giá trị tốt nhất trong 4–5 giá trị là chọn trên dữ liệu đã xem, nên phải kiểm chứng ở held-out (M3).
+
+### Định nghĩa xong
+- Tests PASS.
+- `sweep_doctrine.py run --dry-run` in đúng lệnh và danh sách file.
+- Smoke: `run --genes=resmoke_cd --values=2 --seeds=2 --jobs=2` tạo 2 file; `report` in bảng.

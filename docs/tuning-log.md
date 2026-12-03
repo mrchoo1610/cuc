@@ -97,4 +97,42 @@ Lưu ý nhiễu: A1 win +10% mà chỉ có 2 lần chia đạn → biên độ d
 - **B2 không giữ, gene `w_exposure` = 0.**
 - Bài học [Inference]: sân trống nên gần như mọi đường tới cửa đều bị nhìn thấy; chọn phòng khác không né được. Cần giảm thời gian phơi (quãng chạy ~30 m), không phải đổi đích.
 
-**Mốc dev hiện tại:** mốc gộp 4 file trên. Quy trình so sánh mới ở PLAN.md P9.2 (cập nhật 2026-12-03).
+**Bước C — Doctrine v2 (P9.18):**
+- 2026-12-03. `dim()` 24 → 27: bỏ 5 gene chết, thêm 8 gene từ hằng số.
+- Kiểm tra hành vi không đổi: `20261203_v2_base.json` (60 seed) so với mốc gộp 4:
+  - fitness +3.9 [−9.7, +18.7]
+  - KIA −0.18 [−0.63, +0.25]
+  - win bằng
+  - rooms +0.23 [−0.11, +0.56]
+  - → không khác biệt; v2_base thành **file thứ 5 của mốc gộp**.
+- Sửa lỗi test: `test_tuning.gd` gọi `free()` trên `FireteamLeader` (RefCounted) → lỗi script, test treo không `quit()`.
+
+**Sweep độ nhạy (P9.18):**
+- Thiết lập:
+  - 15 gene × 4–5 giá trị × 30 seed (2000–2029), 72 file trong `training/evals/sweep/`.
+  - So với mốc gộp 5 file (paired 30 seed).
+  - Báo cáo: `python tools/analysis/sweep_doctrine.py report --base=<5 file>`.
+
+| Gene | Lớp | Ghi chú |
+|---|---|---|
+| `abort_casualty_ratio` | CANDIDATE (giả) | 0 → fitness +124, KIA −5.77, rooms −1.29, win −5%. 0.25 → KIA −1.40, rooms −0.69. **Khai thác fitness**: abort ngay = không đánh = không chết. |
+| `room_start_dist` | HARMFUL_EDGE | 10 → KIA −0.83 [−1.55, −0.14], nhưng rooms −1.05: đứng ngoài lâu hơn, không đánh tốt hơn. |
+| `bound_length` | HARMFUL_EDGE | 12 → fitness −20.7 [−28.4, −13.9], KIA +0.83. Các giá trị khác ≈ 0. |
+| `bound_timeout` | HARMFUL_EDGE | 9.75 xấu (−13.1), nhưng 7.5 / 12 tốt: không đơn điệu → nhiễu. |
+| `u_flash` | HARMFUL_EDGE | 2.25 → −14.7; các giá trị khác ≈ 0. |
+| `secure_max` | WEAK | 10.5–23.5: fitness +10, KIA −0.4…−0.47 (CI chứa 0). |
+| `aggression` | WEAK | 0.25 và 1 tốt (+15…+18), 0.75 (= mốc) ≈ 0, 0 xấu: không đơn điệu. |
+| `u_frag` | WEAK | 3 → fitness +19.9 [−1.6, +45.0], KIA −0.70 [−1.48, +0.01]. |
+| `u_smoke` | WEAK | 0 → KIA +0.50: tắt khói hại; > 1 không khác. |
+| `drill_trigger_dist`, `screen_min_dist`, `resmoke_cd`, `secure_quiet`, `cohesion_factor`, `formation_spacing` | FREEZE | Chênh lệch < nhiễu. |
+
+- Lưu ý:
+  - Cột "default" trong report là mặc định của class, không phải giá trị trong `baseline_doctrine.tres` (`aggression` 0.75, `u_flash`/`u_frag` 1.5, `u_smoke` 1.6, `bound_length` 8.5).
+  - Các điểm sweep trùng giá trị mốc cho thấy nhiễu khoảng ±10 fitness ở 30 seed: `aggression` 0.75 → −1.4, `u_flash` 1.5 → +10.6, `u_frag` 1.5 → +0.5.
+- Kết luận [Inference]:
+  - Không gene nào cho cải thiện thật ở 30 seed. Một điểm lẻ (dù có CI tách 0) là nhiễu nếu không theo xu hướng.
+  - `abort_casualty_ratio` cho thấy fitness v1 thưởng việc rút lui sớm. Trước ES (Bước D), cần:
+    - fitness có thưởng tiến độ, hoặc
+    - giới hạn `abort_casualty_ratio` ≥ 0.5.
+
+**Mốc dev hiện tại:** mốc gộp 5 file (4 file trên + `20261203_v2_base.json`). Quy trình so sánh mới ở PLAN.md P9.2 (cập nhật 2026-12-03).

@@ -13,7 +13,6 @@ extends Resource
 @export_range(3.0, 15.0) var bound_length := 8.0
 @export_range(1.5, 6.0) var formation_spacing := 3.0
 @export_range(0.0, 1.0) var aggression := 0.5
-@export_range(0.0, 1.0) var suppress_bias := 0.5
 @export_range(1.0, 8.0) var peel_threshold := 4.0
 @export_range(0.0, 1.0) var abort_casualty_ratio := 0.75
 
@@ -21,12 +20,6 @@ extends Resource
 @export_range(0.0, 3.0) var u_flash := 1.0
 @export_range(0.0, 3.0) var u_frag := 1.0
 @export_range(0.0, 3.0) var u_smoke := 1.0
-@export_range(4.0, 20.0) var frag_min_targets_x2 := 4.0
-@export_range(0.0, 1.0) var stealth_patience := 0.6
-
-# Targeting
-@export_range(0.0, 3.0) var prio_officer := 1.5
-@export_range(0.0, 3.0) var prio_threat_ally := 2.0
 
 # Elevated targets (Phase 9 B3); 0 = off. Appended at the end of GENES to keep old vectors readable.
 ## Extra target score for visible enemies when the bot stands on elevation (tower top).
@@ -52,6 +45,24 @@ extends Resource
 ## Equivalent metres added to a room's distance for each known threat that can see the route to its door.
 @export_range(0.0, 30.0) var w_exposure := 0.0
 
+# Doctrine v2 (Phase 9 P9.18 C): former hardcoded constants; defaults equal the old values.
+## Max distance (m) to a room's entry at which a team starts its room drill.
+@export_range(10.0, 60.0) var room_start_dist := 45.0
+## Distance (m) to the door at which the room drill gate opens.
+@export_range(8.0, 30.0) var drill_trigger_dist := 14.0
+## Max seconds of a normal SECURE.
+@export_range(4.0, 30.0) var secure_max := 12.0
+## Seconds without contact before SECURE ends.
+@export_range(1.0, 10.0) var secure_quiet := 4.0
+## Min distance (m) from the door for the screening smoke.
+@export_range(4.0, 16.0) var screen_min_dist := 8.0
+## Seconds between re-smokes in the stack-breach drill.
+@export_range(1.5, 8.0) var resmoke_cd := 3.0
+## Seconds before a non-press bound times out.
+@export_range(3.0, 12.0) var bound_timeout := 7.0
+## Cohesion distance factor (x formation spacing).
+@export_range(1.5, 4.0) var cohesion_factor := 2.5
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -60,16 +71,11 @@ const GENES: Array = [
 	["bound_length", 3.0, 15.0],
 	["formation_spacing", 1.5, 6.0],
 	["aggression", 0.0, 1.0],
-	["suppress_bias", 0.0, 1.0],
 	["peel_threshold", 1.0, 8.0],
 	["abort_casualty_ratio", 0.0, 1.0],
 	["u_flash", 0.0, 3.0],
 	["u_frag", 0.0, 3.0],
 	["u_smoke", 0.0, 3.0],
-	["frag_min_targets_x2", 4.0, 20.0],
-	["stealth_patience", 0.0, 1.0],
-	["prio_officer", 0.0, 3.0],
-	["prio_threat_ally", 0.0, 3.0],
 	["elev_priority", 0.0, 30.0],
 	["elev_suppress_time", 0.0, 20.0],
 	["ammo_share_range", 0.0, 8.0],
@@ -77,6 +83,14 @@ const GENES: Array = [
 	["rear_guard_r", 0.0, 15.0],
 	["yard_secure_max", 0.0, 30.0],
 	["w_exposure", 0.0, 30.0],
+	["room_start_dist", 10.0, 60.0],
+	["drill_trigger_dist", 8.0, 30.0],
+	["secure_max", 4.0, 30.0],
+	["secure_quiet", 1.0, 10.0],
+	["screen_min_dist", 4.0, 16.0],
+	["resmoke_cd", 1.5, 8.0],
+	["bound_timeout", 3.0, 12.0],
+	["cohesion_factor", 1.5, 4.0],
 ]
 
 

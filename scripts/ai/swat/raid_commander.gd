@@ -476,7 +476,7 @@ func _tick_breach(delta: float, swat: Array[SquadBot]) -> void:
 	var best := INF
 	for b in a_ft.alive_members():
 		best = minf(best, Vector2(b.global_position.x - stage.x, b.global_position.z - stage.z).length())
-	if best <= DRILL_TRIGGER_DIST or (_breach_t >= APPROACH_TIMEOUT and best <= DRILL_FORCE_DIST):
+	if best <= (doctrine.drill_trigger_dist if doctrine != null else DRILL_TRIGGER_DIST) or (_breach_t >= APPROACH_TIMEOUT and best <= DRILL_FORCE_DIST):
 		_start_gate_drill(g)
 
 
@@ -664,7 +664,7 @@ func _tick_clear(enemy_bots: Array) -> void:
 		var entry := _room_entry(room)
 		var c := _centroid(alive)
 		var d_entry := Vector2(c.x - entry.x, c.z - entry.z).length()
-		if (d_entry <= ROOM_START_DIST and _any_inside_camp(alive)) or d_entry <= 6.0:
+		if (d_entry <= (doctrine.room_start_dist if doctrine != null else ROOM_START_DIST) and _any_inside_camp(alive)) or d_entry <= 6.0:
 			var yt := _yard_threats(alive)
 			if not yt.is_empty():
 				metrics["room_start_yard_known"] = int(metrics.get("room_start_yard_known", 0)) + 1
@@ -681,6 +681,8 @@ func _tick_clear(enemy_bots: Array) -> void:
 				ft._active_drill.metrics = metrics
 				ft._active_drill.log_cb = _log
 				ft._active_drill.rear_guard_r = doctrine.rear_guard_r if doctrine != null else 0.0
+				ft._active_drill.screen_min_dist = doctrine.screen_min_dist if doctrine != null else Drills.StackBreachDrill.SCREEN_MIN_DIST
+				ft._active_drill.resmoke_cd_max = doctrine.resmoke_cd if doctrine != null else Drills.StackBreachDrill.RESMOKE_CD
 				ft._active_drill.cover_points = _camp.get_cover_points() if _camp != null else []
 				ft._active_drill.rooms = _camp.get_rooms() if _camp != null else []
 			metrics["room_starts"] = int(metrics.get("room_starts", 0)) + 1
@@ -726,9 +728,9 @@ func _secure_tick(ft: FireteamLeader, alive: Array[SquadBot]) -> bool:
 		why = "lone"
 	elif bool(st.get("yard", false)) and float(st["clear"]) >= YARD_CLEAR_T:
 		why = "yard_clear"
-	elif float(st["quiet"]) >= SECURE_QUIET:
+	elif float(st["quiet"]) >= (doctrine.secure_quiet if doctrine != null else SECURE_QUIET):
 		why = "quiet"
-	elif _time - float(st["t0"]) >= (doctrine.yard_secure_max if bool(st.get("yard", false)) and doctrine != null else SECURE_MAX):
+	elif _time - float(st["t0"]) >= (doctrine.yard_secure_max if bool(st.get("yard", false)) and doctrine != null else (doctrine.secure_max if doctrine != null else SECURE_MAX)):
 		why = "timeout"
 	if why != "":
 		_secure_end(ft, why)
