@@ -33,6 +33,9 @@ const SECURE_QUIET := 4.0 # continuous quiet seconds that end SECURE
 const SECURE_MAX := 12.0 # max seconds per SECURE (B7b: 25 -> 12, most SECUREs ended by timeout)
 const SECURE_COVER_R := 10.0
 const SECURE_THREAT_PENALTY := 6.0
+## P9.16 D4 yard SECURE: known courtyard threats within YARD_THREAT_R of the team delay a room start; ends after YARD_CLEAR_T clear seconds.
+const YARD_THREAT_R := 40.0
+const YARD_CLEAR_T := 2.0
 
 var phase: Phase = Phase.RECON
 var intel := IntelMap.new()
@@ -82,6 +85,7 @@ var _enemy_last_y := {} # enemy bot -> y at its last alive tick (elev_kills meas
 var _fail_noted := {} # drill instance id -> true (room_fail counted once)
 var _ft_alive: Array[int] = []
 var _ft_loss_time: Array[float] = []
+var _yard_used := {} # FireteamLeader -> room_id that already had its yard SECURE (P9.16)
 var _team_secure := {} # FireteamLeader -> {"t0": float, "quiet": float, "n": int}
 var _secure_seen := {} # FireteamLeader -> true (already handled once in CLEAR)
 var _dt := 0.0
@@ -139,6 +143,7 @@ func setup(
 	_ft_alive.clear()
 	_ft_loss_time.clear()
 	_team_secure.clear()
+	_yard_used.clear()
 	_secure_seen.clear()
 	for ft in _fireteams:
 		_ft_alive.append(ft.alive_members().size())
@@ -151,6 +156,7 @@ func setup(
 		"elev_hold_count": 0, "elev_hold_time_sum": 0.0, "elev_hold_quiet_exit": 0, "elev_hold_timeout": 0,
 		"ammo_shared": 0, "ammo_scavenged": 0, "ammo_scav_aborted": 0, "primary_restored": 0,
 		"rear_guard_count": 0, "rear_guard_kills": 0,
+		"room_start_yard_known": 0, "yard_secure_count": 0, "yard_secure_clear_exit": 0, "yard_secure_timeout": 0, "yard_secure_time_sum": 0.0,
 		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()
@@ -362,6 +368,8 @@ func _bot_ctx(b: SquadBot) -> String:
 		m += ":" + str(Drills.StackBreachDrill.Phase.keys()[ft._active_drill.phase])
 		if b.rear_guard_active:
 			m += ":RG"
+	if bool(_team_secure.get(ft, {}).get("yard", false)):
+		m += ":YARD"
 	return m + ("_in" if _camp_rect.has_point(Vector2(b.global_position.x, b.global_position.z)) else "_out")
 
 
@@ -369,7 +377,7 @@ func get_metrics() -> Dictionary:
 	var m := metrics.duplicate(true)
 	m["rooms_cleared"] = cleared_rooms.size()
 	m["gate_attempts_left_cycle"] = _gate_attempts
-	for k in ["approach_dist_sum", "approach_time_sum", "exposed_time", "secure_time_sum"]:
+	for k in ["approach_dist_sum", "approach_time_sum", "exposed_time", "secure_time_sum", "yard_secure_time_sum"]:
 		m[k] = snappedf(float(m.get(k, 0.0)), 0.01)
 	return m
 
@@ -548,6 +556,7 @@ func _enter_clear(reason: String) -> void:
 	_rooms_in_progress.clear()
 	_team_room.clear()
 	_team_secure.clear()
+	_yard_used.clear()
 	_secure_seen.clear()
 	if _gate_drill != null:
 		_end_gate_drill(reason)
@@ -655,6 +664,13 @@ func _tick_clear(enemy_bots: Array) -> void:
 		var c := _centroid(alive)
 		var d_entry := Vector2(c.x - entry.x, c.z - entry.z).length()
 		if (d_entry <= ROOM_START_DIST and _any_inside_camp(alive)) or d_entry <= 6.0:
+			var yt := _yard_threats(alive)
+			if not yt.is_empty():
+				metrics["room_start_yard_known"] = int(metrics.get("room_start_yard_known", 0)) + 1
+				if doctrine != null and doctrine.yard_secure_max > 0.0 and alive.size() >= 2 and _yard_used.get(ft, "") != room.room_id:
+					_yard_used[ft] = room.room_id
+					_secure_begin(ft, alive, true)
+					continue
 			_rooms_in_progress[room.room_id] = ft
 			_team_room.erase(ft)
 			ft.start_room_clear(room, _find_room_door(room), _proj_parent, _bm, _vfx_parent, _coord, enemy_bots, _camp.get_doors_for_room(room.room_id) if _camp != null else [])
@@ -685,11 +701,16 @@ func _tick_clear(enemy_bots: Array) -> void:
 
 
 ## B7: start SECURE for a team in contact: stop, take cover and fight until the courtyard is quiet.
-func _secure_begin(ft: FireteamLeader, alive: Array[SquadBot]) -> void:
-	_team_secure[ft] = {"t0": _time, "quiet": 0.0, "n": alive.size()}
+## yard = P9.16 pre-room courtyard SECURE (own metrics, ends on a clear yard).
+func _secure_begin(ft: FireteamLeader, alive: Array[SquadBot], yard := false) -> void:
+	_team_secure[ft] = {"t0": _time, "quiet": 0.0, "n": alive.size(), "yard": yard, "clear": 0.0}
 	ft.begin_external("secure courtyard")
-	metrics["secure_count"] = int(metrics.get("secure_count", 0)) + 1
-	_log("Commander: %s SECURE start (contact, n=%d)" % [ft.name, alive.size()])
+	if yard:
+		metrics["yard_secure_count"] = int(metrics.get("yard_secure_count", 0)) + 1
+		_log("Commander: %s SECURE start (yard, threats=%d)" % [ft.name, _yard_threats(alive).size()])
+	else:
+		metrics["secure_count"] = int(metrics.get("secure_count", 0)) + 1
+		_log("Commander: %s SECURE start (contact, n=%d)" % [ft.name, alive.size()])
 	_secure_assign(alive)
 
 
@@ -697,12 +718,16 @@ func _secure_begin(ft: FireteamLeader, alive: Array[SquadBot]) -> void:
 func _secure_tick(ft: FireteamLeader, alive: Array[SquadBot]) -> bool:
 	var st: Dictionary = _team_secure[ft]
 	st["quiet"] = (float(st["quiet"]) + _dt) if _secure_quiet(alive) else 0.0
+	if bool(st.get("yard", false)):
+		st["clear"] = (float(st["clear"]) + _dt) if _yard_threats(alive).is_empty() else 0.0
 	var why := ""
 	if alive.size() <= 1:
 		why = "lone"
+	elif bool(st.get("yard", false)) and float(st["clear"]) >= YARD_CLEAR_T:
+		why = "yard_clear"
 	elif float(st["quiet"]) >= SECURE_QUIET:
 		why = "quiet"
-	elif _time - float(st["t0"]) >= SECURE_MAX:
+	elif _time - float(st["t0"]) >= (doctrine.yard_secure_max if bool(st.get("yard", false)) and doctrine != null else SECURE_MAX):
 		why = "timeout"
 	if why != "":
 		_secure_end(ft, why)
@@ -711,6 +736,39 @@ func _secure_tick(ft: FireteamLeader, alive: Array[SquadBot]) -> bool:
 		st["n"] = alive.size()
 		_secure_assign(alive)
 	return true
+
+
+## P9.16: known threats of the team that stand in the courtyard (inside the camp rect, outside every room) within YARD_THREAT_R.
+func _yard_threats(alive: Array[SquadBot]) -> Array[Vector3]:
+	var boxes: Array[AABB] = []
+	if _camp != null:
+		for r in _camp.get_rooms():
+			if r != null and is_instance_valid(r):
+				boxes.append((r as RoomVolume).bounds)
+	var out: Array[Vector3] = []
+	for t in filter_yard_threats(Drills.StackBreachDrill.known_threats(alive), _camp_rect, boxes, _centroid(alive), YARD_THREAT_R):
+		out.append(t)
+	return out
+
+
+## Pure filter: keeps threat points inside camp_rect (XZ), outside every room box and within max_r (flat) of center.
+static func filter_yard_threats(threats: Array, camp_rect: Rect2, room_boxes: Array[AABB], center: Vector3, max_r: float) -> Array:
+	var out: Array = []
+	for t in threats:
+		var tv: Vector3 = t
+		if not camp_rect.has_point(Vector2(tv.x, tv.z)):
+			continue
+		var in_room := false
+		for bx in room_boxes:
+			if bx.has_point(Vector3(tv.x, 1.0, tv.z)):
+				in_room = true
+				break
+		if in_room:
+			continue
+		if Vector2(tv.x - center.x, tv.z - center.z).length() > max_r:
+			continue
+		out.append(tv)
+	return out
 
 
 ## B7b: quiet = nobody currently sees an enemy and nobody took fire in the last second. FireteamLeader._is_quiet() also
@@ -726,11 +784,18 @@ func _secure_end(ft: FireteamLeader, why: String) -> void:
 	var st: Dictionary = _team_secure.get(ft, {})
 	_team_secure.erase(ft)
 	var dur := _time - float(st.get("t0", _time))
-	metrics["secure_time_sum"] = float(metrics.get("secure_time_sum", 0.0)) + dur
-	if why == "quiet":
-		metrics["secure_quiet_exit"] = int(metrics.get("secure_quiet_exit", 0)) + 1
-	elif why == "timeout":
-		metrics["secure_timeout"] = int(metrics.get("secure_timeout", 0)) + 1
+	if bool(st.get("yard", false)):
+		metrics["yard_secure_time_sum"] = float(metrics.get("yard_secure_time_sum", 0.0)) + dur
+		if why == "yard_clear" or why == "quiet":
+			metrics["yard_secure_clear_exit"] = int(metrics.get("yard_secure_clear_exit", 0)) + 1
+		elif why == "timeout":
+			metrics["yard_secure_timeout"] = int(metrics.get("yard_secure_timeout", 0)) + 1
+	else:
+		metrics["secure_time_sum"] = float(metrics.get("secure_time_sum", 0.0)) + dur
+		if why == "quiet":
+			metrics["secure_quiet_exit"] = int(metrics.get("secure_quiet_exit", 0)) + 1
+		elif why == "timeout":
+			metrics["secure_timeout"] = int(metrics.get("secure_timeout", 0)) + 1
 	ft.end_external("secure: " + why)
 	_team_room.erase(ft) # re-route to the room entry from the new position
 	_log("Commander: %s SECURE end %s after %.1fs" % [ft.name, why, dur])

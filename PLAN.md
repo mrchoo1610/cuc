@@ -1584,3 +1584,40 @@ Trong `tick()`, ngay sau check DONE/empty và trước `match phase`:
 - Chạy 1 trận ép bật: `run_scenario.gd ... --set=rear_guard_r:10` (seed 2000–2002, preset 2) — log có `REAR GUARD`, metric `rear_guard_count > 0`, không lỗi script.
 - Với gene = 0: không đổi hành vi (không tạo task mới, không đổi `members`).
 - Eval (Opus làm): `--set=rear_guard_r:10` 60 seed dev so với `20261203_d0_measure.json` theo P9.2.
+
+## P9.16 D4 — Dọn sân trước khi vào phòng (spec 2026-12-03)
+
+*Bằng chứng:* D0/D2' (`training/evals/20261203_d0_measure.json`, `20261203_d2_rg*.json`): KIA pha `CLEARING:APPROACH` ≈ 2.1/trận, kẻ bắn ~74% ở **sân**. Drill phòng bắt đầu khi tâm đội cách cửa ≤ `ROOM_START_DIST` (45 m) rồi chạy nước rút ~26 m. SECURE hiện chỉ bật khi đội vào CLEAR lần đầu hoặc vừa xong phòng **và** đang giao tranh (`_in_contact`), và 1.8/3 lần kết thúc do hết giờ (`SECURE_MAX` 12 s).
+*Ý tưởng:* ngay trước khi giao drill phòng mới, nếu đội **biết** có địch còn ở sân (ngoài mọi phòng) gần đó, đội vào một **yard SECURE** (núp, bắn trả cho tới khi sân hết mối đe dọa đã biết) rồi mới vào phòng.
+
+### Gene (thêm cuối GENES, mặc định 0 = tắt)
+- `yard_secure_max` ∈ [0, 30] giây: thời gian tối đa của 1 yard SECURE. **0 = tắt** (hành vi cũ y hệt, chỉ thêm metric đo). `dim()` → 23; vector 22 phần tử → gene = 0.
+
+### RaidCommander — thay đổi
+Hằng số: `YARD_THREAT_R := 40.0`, `YARD_CLEAR_T := 2.0`.
+Biến: `var _yard_used := {}` (FireteamLeader → room_id đã dùng yard SECURE).
+
+1. `func _yard_threats(alive: Array[SquadBot]) -> Array[Vector3]`: `Drills.StackBreachDrill.known_threats(alive)` lọc giữ điểm `t` thỏa: nằm trong `_camp_rect` (2D), **không** nằm trong phòng nào (`r.contains_point(Vector3(t.x, 1.0, t.z))` cho mọi `_camp.get_rooms()`), khoảng cách phẳng tới `_centroid(alive)` ≤ `YARD_THREAT_R`.
+2. Trong `_tick_clear`, nhánh bắt đầu phòng (`if (d_entry <= ROOM_START_DIST and _any_inside_camp(alive)) or d_entry <= 6.0:`), **trước** `start_room_clear`:
+   - Đo (luôn chạy, mọi giá trị gene): `var yt := _yard_threats(alive)`; nếu `not yt.is_empty()` → `metrics["room_start_yard_known"] += 1`.
+   - Nếu `doctrine != null and doctrine.yard_secure_max > 0.0`, `not yt.is_empty()`, `alive.size() >= 2`, `_yard_used.get(ft, "") != room.room_id` → `_yard_used[ft] = room.room_id`; `_secure_begin(ft, alive, true)`; `continue` (không start phòng tick này).
+   - Mỗi team chỉ 1 yard SECURE cho mỗi phòng mục tiêu → sau đó luôn vào phòng (tránh kẹt).
+3. `_secure_begin(ft, alive, yard := false)`: lưu `"yard": yard` và `"clear": 0.0` vào dict `_team_secure[ft]`. Yard → metric `yard_secure_count` (không cộng `secure_count`), log `"SECURE start (yard, threats=%d)"`.
+4. `_secure_tick`: với yard SECURE:
+   - `st["clear"]` += `_dt` khi `_yard_threats(alive).is_empty()`, ngược lại = 0. `st["clear"] >= YARD_CLEAR_T` → why = `"yard_clear"`.
+   - Timeout dùng `doctrine.yard_secure_max` thay `SECURE_MAX`.
+   - Giữ nguyên điều kiện `"lone"` và `"quiet"`.
+   Không phải yard → giữ nguyên logic cũ.
+5. `_secure_end`: yard → cộng `yard_secure_time_sum`, `yard_secure_clear_exit` (why `yard_clear` hoặc `quiet`), `yard_secure_timeout`; **không** cộng vào các metric `secure_*` cũ. Không phải yard → như cũ. Cả hai vẫn gọi `ft.end_external(...)` và `_team_room.erase(ft)`.
+6. Metric mới khởi tạo 0 trong dict metrics: `room_start_yard_known`, `yard_secure_count`, `yard_secure_clear_exit`, `yard_secure_timeout`, `yard_secure_time_sum`. `tools/eval_doctrine.gd`: thêm vào `count_sum` (time_sum như `secure_time_sum`); `get_metrics()` snapped `yard_secure_time_sum` như `secure_time_sum`.
+7. `_bot_ctx`: khi team đang yard SECURE, mode là EXTERNAL/whatever hiện có — thêm hậu tố `":YARD"` vào chuỗi mode để KIA trong yard SECURE tách riêng (bot → fireteam → `_team_secure.get(ft, {}).get("yard", false)`).
+
+### Test (tools/test_tuning.gd, mục "== yard secure (P9.16)")
+- Gene mặc định 0; 99 clamp 30; `dim() == 23` (sửa check 22 cũ); vector 22 phần tử → 0.
+- Nếu tách được phần lọc thành hàm static thuần (vd `static func filter_yard_threats(threats: Array, camp_rect: Rect2, room_boxes: Array[AABB], center: Vector3, max_r: float) -> Array`) thì test: điểm ngoài rect bị bỏ; điểm trong phòng bị bỏ; điểm xa > max_r bị bỏ; điểm hợp lệ giữ.
+
+### Định nghĩa xong
+- `run_tests.bat` ALL PASSED.
+- Smoke: `run_scenario.gd` preset 2 seed 2000–2002 với `--set=yard_secure_max:15` → log có `SECURE start (yard`, metric `yard_secure_count > 0`, không lỗi script.
+- Gene 0: không đổi hành vi (chỉ đo `room_start_yard_known`).
+- Eval (Opus): 60 seed dev với `yard_secure_max` 10/20 so với `20261203_d0_measure.json` theo P9.2.

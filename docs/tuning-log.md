@@ -54,6 +54,22 @@ Lưu ý nhiễu: A1 win +10% mà chỉ có 2 lần chia đạn → biên độ d
 - `CLEAR/DRILL_in` 0.92/trận: 87% từ sân, 87% unseen. `CLEAR/CLEARING:STACK_in` 0.67: 50% từ phòng khác (cửa sổ/cửa phòng bên cạnh).
 - **D2' gác hậu (`rear_guard_r=10`, `20261203_d2_rg10.json`) vs d0:** fitness +10.4 [−9.0, +29.3], KIA −0.50 [−1.12, +0.12], win 6.7→8.3% → **INCONCLUSIVE, gene giữ 0**. Gác hậu 2.33 lần/trận, hạ 0.68 địch/trận. KIA pha STACK 0.69→0.42 (gồm gác hậu), APPROACH gần như không đổi (2.16→2.06 gồm `:RG`): gác hậu chỉ vào vị trí khi đội đã chạy, nên không che được quãng chạy dài ~26 m.
 - **Sweep D2' vs d0:** r=5 fitness +4.2 [−14.4, +22.6], KIA −0.32; r=15 fitness −10.9 [−26.3, +3.0], KIA +0.17, win 1.7%. Không đơn điệu theo r (5 → 10 → 15: +4 / +10 / −11) → r=10 nhiều khả năng là nhiễu. STACK KIA giảm ở r=5/10 (0.69 → 0.42) nhưng APPROACH không đổi ở mọi r. **D2' không giữ, gene `rear_guard_r` = 0.** Nút thắt APPROACH cần xử lý trước khi đội chạy (D4: dọn sân).
+- **D4 yard SECURE (`yard_secure_max`) vs d0:**
+  - ys10: fitness +1.0 [−17.5, +18.6], KIA −0.28 [−0.83, +0.28], win 5.0%.
+  - ys20: fitness +7.6 [−9.2, +23.4], **KIA −0.65 [−1.17, −0.12]**, win 6.7→5.0%.
+  - Yard SECURE 1.6–1.7 lần/trận; ys20 kết thúc vì sân sạch 0.83, hết giờ 0.57.
+  - KIA APPROACH 2.16 → 1.57, STACK 0.69 → 0.23, nhưng chết trong yard SECURE 0.57.
+  - Đổi lại tiến độ chậm: phòng dọn được 1.42 → 1.02, địch bị hạ 25.1 → 23.2.
+  - Theo P9.2: KIA CI < 0 nhưng win thấp hơn 1 trận → **chưa KEEP**, gene giữ 0. SWAT sống lâu hơn nhưng làm được ít hơn trong 240 s.
+  - **Chạy lại ys20 (`20261203_d4_ys20b.json`):**
+    - So với d0: KIA −0.70 [−1.37, −0.03], win bằng → compare_evals báo KEEP.
+    - Nhưng so với mốc gene-0 khác `a0_base`: KIA −0.20 [−0.90, +0.50], fitness +0.4 → không có tác dụng.
+    - d0 (KIA 6.42) và a0 (5.92) là cùng code gene 0, mà chênh 0.5 KIA → "KEEP" so với d0 phần lớn do mốc d0 xấu ngẫu nhiên.
+  - **Gộp 2 lần chạy mỗi bên (trung bình theo seed, paired bootstrap):** fitness +4.0 [−11.3, +19.4], KIA −0.43 [−0.90, +0.06], win 7.5 → 5.8%, phòng dọn được 1.38 → 0.85.
+  - **D4 không giữ, gene `yard_secure_max` = 0.**
+  - Bài học:
+    - Một mốc 60 seed lẻ có thể lệch ~0.5 KIA. Quyết định nên so với mốc gộp ≥ 2 lần chạy.
+    - Dọn sân kiểu phòng thủ đổi tiến độ lấy sống sót, không tăng thắng.
 - Kết luận: chết khi tiếp cận cửa **không do phòng mục tiêu** mà do địch còn sống trong sân bắn vào lưng/sườn. Hướng D1 (flash/stack trước cửa) gần như không tác động; ưu tiên **an ninh sân trước khi vào phòng** (D4) và **người gác hậu hướng ra sân** khi APPROACH/STACK (D2').
 
 **Mốc dev hiện tại:** `training/evals/20261202_dev60_s1_skill.json` (B7b + E1 + E2 + S1). Mọi bước tuning sau so với file này.

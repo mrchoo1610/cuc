@@ -44,6 +44,10 @@ extends Resource
 ## Radius (m) around the outer door point to find cover for one rear-guard member during APPROACH/STACK/BREACH_FLASH.
 @export_range(0.0, 15.0) var rear_guard_r := 0.0
 
+# Courtyard clean-up before a room drill (Phase 9 P9.16 D4); 0 = off.
+## Max seconds of a yard SECURE (hold cover, return fire) before a team starts a room drill with known threats in the courtyard.
+@export_range(0.0, 30.0) var yard_secure_max := 0.0
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -67,6 +71,7 @@ const GENES: Array = [
 	["ammo_share_range", 0.0, 8.0],
 	["ammo_scav_range", 0.0, 20.0],
 	["rear_guard_r", 0.0, 15.0],
+	["yard_secure_max", 0.0, 30.0],
 ]
 
 
