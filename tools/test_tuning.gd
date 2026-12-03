@@ -70,7 +70,7 @@ func _run() -> void:
 	_ok(is_equal_approx(ed.elev_priority, 30.0), "elev_priority 50 clamps to 30")
 	ed.apply_overrides({"elev_suppress_time": 12})
 	_ok(is_equal_approx(ed.elev_suppress_time, 12.0), "elev_suppress_time 12 kept")
-	_ok(SwatDoctrine.dim() == 23, "dim() == 23 (got %d)" % SwatDoctrine.dim())
+	_ok(SwatDoctrine.dim() == 24, "dim() == 24 (got %d)" % SwatDoctrine.dim())
 	var ev0 := ed.to_vector()
 	var ev1 := SwatDoctrine.from_vector(ev0).to_vector()
 	var eerr := 0.0
@@ -129,7 +129,7 @@ func _run() -> void:
 	rv.resize(21)
 	rv.fill(0.5)
 	_ok(SwatDoctrine.from_vector(rv).rear_guard_r == 0.0, "21-element vector -> rear_guard_r 0")
-	_ok(SwatDoctrine.dim() == 23, "dim() == 23")
+	_ok(SwatDoctrine.dim() == 24, "dim() == 24")
 	var SBD = Drills.StackBreachDrill
 	_ok(SBD.pick_rear_guard([2.0, 9.0, 5.0], -1) == 1, "pick_rear_guard: farthest from the door")
 	_ok(SBD.pick_rear_guard([2.0, 9.0, 5.0], 1) == 2, "pick_rear_guard: skips the flasher")
@@ -145,7 +145,7 @@ func _run() -> void:
 	yv.resize(22)
 	yv.fill(0.5)
 	_ok(SwatDoctrine.from_vector(yv).yard_secure_max == 0.0, "22-element vector -> yard_secure_max 0")
-	_ok(SwatDoctrine.dim() == 23, "dim() == 23 (yard)")
+	_ok(SwatDoctrine.dim() == 24, "dim() == 24 (yard)")
 	var yrect := Rect2(0.0, 0.0, 100.0, 100.0)
 	var yrooms: Array[AABB] = [AABB(Vector3(10.0, 0.0, 10.0), Vector3(10.0, 5.0, 10.0))]
 	var ycen := Vector3(50.0, 0.0, 50.0)
@@ -153,6 +153,23 @@ func _run() -> void:
 	var yres := RaidCommander.filter_yard_threats(ypts, yrect, yrooms, ycen, 20.0)
 	_ok(yres.size() == 1 and yres[0] == Vector3(60.0, 1.0, 50.0), "filter_yard_threats: outside rect / in room / too far dropped, valid kept (got %d)" % yres.size())
 	_ok(RaidCommander.filter_yard_threats([], yrect, yrooms, ycen, 20.0).is_empty(), "filter_yard_threats: empty -> empty")
+
+	print("== room exposure (P9.17)")
+	var xd := SwatDoctrine.new()
+	_ok(xd.w_exposure == 0.0, "w_exposure defaults to 0")
+	xd.apply_overrides({"w_exposure": 99})
+	_ok(is_equal_approx(xd.w_exposure, 30.0), "w_exposure 99 clamps to 30")
+	var xv := PackedFloat32Array()
+	xv.resize(23)
+	xv.fill(0.5)
+	_ok(SwatDoctrine.from_vector(xv).w_exposure == 0.0, "23-element vector -> w_exposure 0")
+	_ok(SwatDoctrine.dim() == 24, "dim() == 24 (exposure)")
+	_ok(is_equal_approx(RaidCommander.room_score(20.0, 2.0, 10.0), 40.0), "room_score(20, 2, 10) == 40")
+	_ok(RaidCommander.pick_room_index([10.0, 20.0], [0, 0], 10.0) == 0, "pick_room_index: no exposure -> nearest")
+	_ok(RaidCommander.pick_room_index([10.0, 20.0], [2, 0], 10.0) == 1, "pick_room_index: exposed near room loses")
+	_ok(RaidCommander.pick_room_index([10.0, 20.0], [2, 0], 0.0) == 0, "pick_room_index: w=0 ignores exposure")
+	_ok(RaidCommander.pick_room_index([10.0, 10.0], [0, 0], 5.0) == 0, "pick_room_index: tie -> lower index")
+	_ok(RaidCommander.pick_room_index([], [], 5.0) == -1, "pick_room_index: empty -> -1")
 
 	print("== GateAssaultDrill ELEV_SUPPRESS (B3)")
 	var ph: Dictionary = Drills.GateAssaultDrill.Phase

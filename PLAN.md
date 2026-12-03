@@ -1626,3 +1626,44 @@ Biến: `var _yard_used := {}` (FireteamLeader → room_id đã dùng yard SECUR
 - Smoke: `run_scenario.gd` preset 2 seed 2000–2002 với `--set=yard_secure_max:15` → log có `SECURE start (yard`, metric `yard_secure_count > 0`, không lỗi script.
 - Gene 0: không đổi hành vi (chỉ đo `room_start_yard_known`).
 - Eval (Opus): 60 seed dev với `yard_secure_max` 10/20 so với `20261203_d0_measure.json` theo P9.2.
+
+## P9.17 B2 — Chọn phòng theo mức phơi lộ (spec chi tiết 2026-12-03)
+
+*Bằng chứng:* KIA `CLEARING:APPROACH` ≈ 2.1/trận (mốc gộp), kẻ bắn 74% ở sân, 18% từ phòng khác. `_pick_room_for()` (raid_commander.gd) chỉ chọn phòng chưa clear **gần nhất** theo khoảng cách tâm đội → cửa, không xét đường chạy có bị nhìn thấy không. D2'/D4 (dừng lại, gác) đều làm chậm đội; B2 chỉ đổi **thứ tự** phòng, không thêm thời gian chờ.
+
+### Gene (thêm cuối GENES, mặc định 0 = tắt)
+- `w_exposure` ∈ [0, 30] (m tương đương cho mỗi mối đe dọa nhìn thấy đường chạy). **0 = tắt**: không raycast, hành vi y hệt. `dim()` → 24; vector 23 phần tử → 0.
+
+### Hàm thuần (static, trong RaidCommander)
+- `static func room_score(d_entry: float, exposure: float, w: float) -> float` → `d_entry + w * exposure`.
+- `static func pick_room_index(dists: Array, exposures: Array, w: float) -> int` → index có `room_score` nhỏ nhất (hòa → index nhỏ hơn); mảng rỗng → −1.
+
+### Đo phơi lộ (chỉ khi `w_exposure > 0`)
+Hằng số: `EXPOSE_MAX_R := 60.0`, `EXPOSE_SAMPLES := [0.25, 0.5, 0.75, 1.0]`, `EXPOSE_EYE := 1.5`, `EXPOSE_BODY := 1.2`.
+- `func _room_exposure(c: Vector3, entry: Vector3, threats: Array[Vector3], rooms_r: RoomVolume, probe: SquadBot) -> int`:
+  - Điểm mẫu `p_k = c.lerp(entry, k)` với k trong `EXPOSE_SAMPLES` (y = 0).
+  - Với mỗi threat `t`: bỏ qua nếu `t` nằm trong phòng mục tiêu `rooms_r` (`rooms_r.contains_point(Vector3(t.x, 1.0, t.z))` — địch trong phòng mục tiêu là việc của drill). Đếm +1 nếu **có ít nhất 1** `p_k` với khoảng cách 2D `t`–`p_k` ≤ `EXPOSE_MAX_R` và `probe._point_has_los_to(t + Vector3(0, EXPOSE_EYE, 0), p_k + Vector3(0, EXPOSE_BODY, 0))` (ray chỉ va môi trường, khói chặn). Dừng kiểm tra các `p_k` còn lại khi đã thấy.
+  - `probe` = bot còn sống đầu tiên trong `alive` (chỉ dùng để lấy world/physics). Không có → 0.
+- `threats` = `Drills.StackBreachDrill.known_threats(all_alive_swat)` — intel của **cả đội SWAT** (radio), không dùng vị trí thật của địch. Tính **1 lần** mỗi lần gọi `_pick_room_for` (không tính lại cho từng phòng).
+
+### Thay đổi `_pick_room_for()`
+- Giữ nguyên: nhánh trả `cur` (phòng đang gán), logic `owner`/`fallback`.
+- Trong vòng lặp ứng viên (phòng chưa clear, không bị team khác sở hữu): gom `dists`, `rooms`. Nếu `doctrine != null and doctrine.w_exposure > 0` → tính `exposures` bằng `_room_exposure`, ngược lại `exposures` = toàn 0. Chọn `best` = `rooms[pick_room_index(dists, exposures, w)]`.
+- Với w = 0 kết quả phải trùng phòng gần nhất cũ (hòa → phòng xuất hiện trước trong `clear_queue`, như `<` cũ).
+
+### Đo (metric commander, khởi tạo 0, cộng `count_sum` của eval)
+- `room_pick_count`: số lần chọn phòng mới (khi `best != cur`).
+- `room_pick_exposed`: tổng `exposure` của phòng được chọn (chỉ khi gene > 0).
+- `room_pick_diverted`: số lần phòng được chọn **khác** phòng gần nhất (chỉ khi gene > 0).
+- Log khi diverted: `"Commander: %s room pick %s (exp %d) over nearest %s (exp %d)"`.
+
+### Test (tools/test_tuning.gd, mục "== room exposure (P9.17)")
+- Gene mặc định 0; 99 → 30; `dim() == 24` (sửa check 23 cũ); vector 23 phần tử → 0.
+- `room_score(20, 2, 10) == 40`.
+- `pick_room_index([10, 20], [0, 0], 10) == 0`; `([10, 20], [2, 0], 10) == 1`; `([10, 20], [2, 0], 0) == 0`; hòa `([10, 10], [0, 0], 5) == 0`; rỗng → −1.
+
+### Định nghĩa xong
+- `run_tests.bat` ALL PASSED.
+- Smoke: `run_scenario.gd` preset 2, seed 2000–2002, `--set=w_exposure:15` → không lỗi script; báo `room_pick_count`, `room_pick_exposed`, `room_pick_diverted` (có thể = 0 nếu không có intel lúc chọn — ghi lại).
+- Gene 0 không đổi hành vi.
+- Eval (Opus): `w_exposure` 10 và 25 vs mốc gộp 4 file (P9.2 cập nhật 2026-12-03).

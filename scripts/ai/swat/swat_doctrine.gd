@@ -48,6 +48,10 @@ extends Resource
 ## Max seconds of a yard SECURE (hold cover, return fire) before a team starts a room drill with known threats in the courtyard.
 @export_range(0.0, 30.0) var yard_secure_max := 0.0
 
+# Room choice by exposure (Phase 9 P9.17 B2); 0 = off (nearest room).
+## Equivalent metres added to a room's distance for each known threat that can see the route to its door.
+@export_range(0.0, 30.0) var w_exposure := 0.0
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -72,6 +76,7 @@ const GENES: Array = [
 	["ammo_scav_range", 0.0, 20.0],
 	["rear_guard_r", 0.0, 15.0],
 	["yard_secure_max", 0.0, 30.0],
+	["w_exposure", 0.0, 30.0],
 ]
 
 

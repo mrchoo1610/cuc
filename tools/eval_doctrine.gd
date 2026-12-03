@@ -120,7 +120,8 @@ func _run() -> void:
 		"swat_shots": 0.0, "swat_hits": 0.0, "swat_shots_ge30": 0.0, "swat_hits_ge30": 0.0, "enemy_shots": 0.0, "enemy_hits": 0.0,
 		"ammo_shared": 0.0, "ammo_scavenged": 0.0, "ammo_scav_aborted": 0.0, "primary_restored": 0.0,
 		"rear_guard_count": 0.0, "rear_guard_kills": 0.0,
-		"room_start_yard_known": 0.0, "yard_secure_count": 0.0, "yard_secure_clear_exit": 0.0, "yard_secure_timeout": 0.0, "yard_secure_time_sum": 0.0}
+		"room_start_yard_known": 0.0, "yard_secure_count": 0.0, "yard_secure_clear_exit": 0.0, "yard_secure_timeout": 0.0, "yard_secure_time_sum": 0.0,
+		"room_pick_count": 0.0, "room_pick_exposed": 0.0, "room_pick_diverted": 0.0}
 	# Ammo diagnostics (run_scenario "ammo" block): sums of sidearm / out over all matches, primary_left over matches with bots on their primary
 	var ammo_sum := {}
 	for side in ["swat", "enemy"]:

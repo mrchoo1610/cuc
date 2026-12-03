@@ -87,4 +87,14 @@ Lưu ý nhiễu: A1 win +10% mà chỉ có 2 lần chia đạn → biên độ d
   - D4 ys20 ×2: KIA −0.45 [−0.84, −0.08], win −0.8%, rooms −0.45 [−0.72, −0.19] → vẫn **không giữ**: win không cao hơn, tiến độ kém rõ.
   - D2' rg10: fitness +7.3 [−8.1, +23.9], KIA −0.28 [−0.83, +0.23] → vẫn không kết luận.
 
+**B2 chọn phòng theo phơi lộ (`w_exposure`, P9.17) vs mốc gộp 4:**
+- we10 (`20261203_b2_we10.json`): fitness −1.0 [−15.4, +14.9], KIA +0.04 [−0.42, +0.48], win bằng, rooms −0.20 [−0.55, +0.15].
+- we25 (`20261203_b2_we25.json`): fitness −7.9 [−18.6, +4.0], KIA +0.20 [−0.23, +0.61], win 6.7 → 3.3%, rooms −0.04.
+- Chẩn đoán:
+  - Mỗi trận chọn phòng 2.7 lần, đổi khỏi phòng gần nhất 0.8–0.95 lần.
+  - Phòng được chọn vẫn bị ~1 mối đe dọa nhìn thấy đường chạy (exposed 2.65 / 2.7 lần chọn).
+  - KIA APPROACH không giảm (1.92 / 2.18).
+- **B2 không giữ, gene `w_exposure` = 0.**
+- Bài học [Inference]: sân trống nên gần như mọi đường tới cửa đều bị nhìn thấy; chọn phòng khác không né được. Cần giảm thời gian phơi (quãng chạy ~30 m), không phải đổi đích.
+
 **Mốc dev hiện tại:** mốc gộp 4 file trên. Quy trình so sánh mới ở PLAN.md P9.2 (cập nhật 2026-12-03).

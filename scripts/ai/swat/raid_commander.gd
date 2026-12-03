@@ -157,6 +157,7 @@ func setup(
 		"ammo_shared": 0, "ammo_scavenged": 0, "ammo_scav_aborted": 0, "primary_restored": 0,
 		"rear_guard_count": 0, "rear_guard_kills": 0,
 		"room_start_yard_known": 0, "yard_secure_count": 0, "yard_secure_clear_exit": 0, "yard_secure_timeout": 0, "yard_secure_time_sum": 0.0,
+		"room_pick_count": 0, "room_pick_exposed": 0, "room_pick_diverted": 0,
 		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()
@@ -875,14 +876,58 @@ func _merge_lone_survivors() -> void:
 			_route_team_to(main, main.alive_members(), _room_entry(_team_room[main]))
 
 
-## Nearest uncleared room not claimed by another team; if every free room is taken, help the team clearing the nearest one.
+const EXPOSE_MAX_R := 60.0
+const EXPOSE_SAMPLES: Array = [0.25, 0.5, 0.75, 1.0]
+const EXPOSE_EYE := 1.5
+const EXPOSE_BODY := 1.2
+
+
+static func room_score(d_entry: float, exposure: float, w: float) -> float:
+	return d_entry + w * exposure
+
+
+## Index of the lowest room_score (ties -> lower index); -1 for an empty list.
+static func pick_room_index(dists: Array, exposures: Array, w: float) -> int:
+	var best := -1
+	var best_s := INF
+	for i in dists.size():
+		var s := room_score(float(dists[i]), float(exposures[i]) if i < exposures.size() else 0.0, w)
+		if s < best_s:
+			best_s = s
+			best = i
+	return best
+
+
+## Number of known threats (SWAT intel) with line of sight to some sample point of the route centroid -> entry.
+## Threats already inside the target room are the drill's job and are skipped.
+func _room_exposure(c: Vector3, entry: Vector3, threats: Array[Vector3], rooms_r: RoomVolume, probe: SquadBot) -> int:
+	if probe == null or not is_instance_valid(probe) or not probe.is_inside_tree():
+		return 0
+	var n := 0
+	for t in threats:
+		if rooms_r != null and rooms_r.contains_point(Vector3(t.x, 1.0, t.z)):
+			continue
+		for k in EXPOSE_SAMPLES:
+			var p := c.lerp(entry, float(k))
+			p.y = 0.0
+			if Vector2(t.x - p.x, t.z - p.z).length() > EXPOSE_MAX_R:
+				continue
+			if probe._point_has_los_to(t + Vector3(0.0, EXPOSE_EYE, 0.0), p + Vector3(0.0, EXPOSE_BODY, 0.0)):
+				n += 1
+				break
+	return n
+
+
+## Nearest uncleared room not claimed by another team (or lowest exposure-weighted score when w_exposure > 0);
+## if every free room is taken, help the team clearing the nearest one.
 func _pick_room_for(ft: FireteamLeader, alive: Array[SquadBot]) -> RoomVolume:
 	var cur = _team_room.get(ft)
 	if cur != null and not cleared_rooms.has((cur as RoomVolume).room_id) and _rooms_in_progress.get((cur as RoomVolume).room_id) == ft:
 		return cur
 	var c := _centroid(alive)
-	var best: RoomVolume = null
-	var best_d := INF
+	var cands: Array[RoomVolume] = []
+	var dists: Array = []
+	var entries: Array[Vector3] = []
 	var fallback: RoomVolume = null
 	var fb_d := INF
 	for r in clear_queue:
@@ -896,11 +941,36 @@ func _pick_room_for(ft: FireteamLeader, alive: Array[SquadBot]) -> RoomVolume:
 				fb_d = d
 				fallback = r
 			continue
-		if d < best_d:
-			best_d = d
-			best = r
+		cands.append(r)
+		dists.append(d)
+		entries.append(e)
+	var best: RoomVolume = null
+	if not cands.is_empty():
+		var w := doctrine.w_exposure if doctrine != null else 0.0
+		var exposures: Array = []
+		exposures.resize(cands.size())
+		exposures.fill(0)
+		var bi := 0
+		if w > 0.0:
+			var swat := _alive_swat()
+			var threats := Drills.StackBreachDrill.known_threats(swat)
+			var probe: SquadBot = swat[0] if not swat.is_empty() else null
+			if not threats.is_empty() and probe != null:
+				for i in cands.size():
+					exposures[i] = _room_exposure(c, entries[i], threats, cands[i], probe)
+			bi = pick_room_index(dists, exposures, w)
+			var ni := pick_room_index(dists, exposures, 0.0)
+			if cur != cands[bi]:
+				metrics["room_pick_exposed"] = int(metrics.get("room_pick_exposed", 0)) + int(exposures[bi])
+				if bi != ni:
+					metrics["room_pick_diverted"] = int(metrics.get("room_pick_diverted", 0)) + 1
+					_log("Commander: %s room pick %s (exp %d) over nearest %s (exp %d)" % [ft.name, cands[bi].room_id, int(exposures[bi]), cands[ni].room_id, int(exposures[ni])])
+		else:
+			bi = pick_room_index(dists, exposures, 0.0)
+		best = cands[bi]
 	if best != null:
 		if cur != best:
+			metrics["room_pick_count"] = int(metrics.get("room_pick_count", 0)) + 1
 			_release_team_rooms(ft)
 		return best
 	if fallback != null and _team_room.get(ft) != fallback:
