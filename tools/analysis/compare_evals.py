@@ -5,6 +5,9 @@ Usage:
     python tools/analysis/compare_evals.py <base.json> <new.json>
         [--metrics fitness,swat_kia,win,rooms_cleared] [--boot 10000] [--json out.json]
 
+base / new may each be a comma-separated list of repeated runs (same seeds); they are pooled by
+averaging each seed over the runs (seeds missing from any run are dropped) before pairing.
+
 Matches are paired by seed; for each metric the mean difference (new - base) gets a 95% percentile
 bootstrap CI (resampling pairs with replacement, fixed RNG seed -> deterministic output).
 Exit code is 0 unless an input file cannot be read.
@@ -26,6 +29,50 @@ DIRECTION = {
 def load_eval(path):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def _avg_num(vals):
+    """Mean of numeric/bool values (bool -> 0/1); non-numeric values are ignored."""
+    nums = [(1.0 if v else 0.0) if isinstance(v, bool) else float(v) for v in vals
+            if isinstance(v, (int, float, bool))]
+    return sum(nums) / len(nums) if nums else 0.0
+
+
+def average_match(ms):
+    """One synthetic match from repeated runs of the same seed: numeric top-level fields, numeric
+    metrics and kia_ctx counts are averaged (missing -> 0 for metrics/kia_ctx)."""
+    out = {"seed": ms[0]["seed"]}
+    for k in set().union(*[set(m) for m in ms]):
+        if k in ("seed", "metrics"):
+            continue
+        vals = [m.get(k) for m in ms]
+        if all(isinstance(v, (int, float, bool)) for v in vals):
+            out[k] = _avg_num(vals)
+    mets = [m.get("metrics") or {} for m in ms]
+    om = {}
+    for k in set().union(*[set(x) for x in mets]):
+        if k == "kia_ctx":
+            continue
+        vals = [x.get(k, 0) for x in mets]
+        if all(isinstance(v, (int, float, bool)) for v in vals):
+            om[k] = _avg_num(vals)
+    ctxs = [x.get("kia_ctx") or {} for x in mets]
+    om["kia_ctx"] = {k: _avg_num([c.get(k, 0) for c in ctxs]) for k in set().union(*[set(c) for c in ctxs])}
+    out["metrics"] = om
+    return out
+
+
+def merge_runs(evals):
+    """Pools repeated eval runs (same seeds) into one eval: seeds present in every run, each averaged.
+    A single eval is returned unchanged."""
+    if len(evals) == 1:
+        return evals[0]
+    maps = [{m["seed"]: m for m in e.get("matches", [])} for e in evals]
+    common = sorted(set.intersection(*[set(mp) for mp in maps]))
+    merged = dict(evals[0])
+    merged["matches"] = [average_match([mp[s] for mp in maps]) for s in common]
+    merged["runs"] = len(evals)
+    return merged
 
 
 def paired(base, new):
@@ -134,8 +181,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     try:
-        base = load_eval(args.base)
-        new = load_eval(args.new)
+        base = merge_runs([load_eval(p) for p in args.base.split(",") if p.strip()])
+        new = merge_runs([load_eval(p) for p in args.new.split(",") if p.strip()])
     except (OSError, ValueError) as e:
         print("ERROR: cannot read input: %s" % e, file=sys.stderr)
         return 1
@@ -155,8 +202,8 @@ def main(argv=None):
     results = analyse(prs, metrics, args.boot)
     ctx = ctx_delta(prs)
 
-    print("base: %s" % args.base)
-    print("new:  %s" % args.new)
+    print("base: %s  (runs: %d)" % (args.base, base.get("runs", 1)))
+    print("new:  %s  (runs: %d)" % (args.new, new.get("runs", 1)))
     if new.get("overrides"):
         print("new overrides: %s" % json.dumps(new["overrides"]))
     print("paired seeds: %d  (bootstrap %d, rng seed %d)" % (len(prs), args.boot, RNG_SEED))

@@ -72,4 +72,19 @@ Lưu ý nhiễu: A1 win +10% mà chỉ có 2 lần chia đạn → biên độ d
     - Dọn sân kiểu phòng thủ đổi tiến độ lấy sống sót, không tăng thắng.
 - Kết luận: chết khi tiếp cận cửa **không do phòng mục tiêu** mà do địch còn sống trong sân bắn vào lưng/sườn. Hướng D1 (flash/stack trước cửa) gần như không tác động; ưu tiên **an ninh sân trước khi vào phòng** (D4) và **người gác hậu hướng ra sân** khi APPROACH/STACK (D2').
 
-**Mốc dev hiện tại:** `training/evals/20261202_dev60_s1_skill.json` (B7b + E1 + E2 + S1). Mọi bước tuning sau so với file này.
+**Mốc gộp (2026-12-03, code `0e9be9c`, mọi gene mới = 0):** 4 lần chạy 60 seed cùng code.
+
+| File | win | KIA | fitness | rooms |
+|---|---|---|---|---|
+| `20261202_dev60_a0_base.json` | 8.3% | 5.92 | −152.7 | 1.35 |
+| `20261203_d0_measure.json` | 6.7% | 6.42 | −162.6 | 1.42 |
+| `20261203_base_c.json` | 6.7% | 6.13 | −158.6 | 1.13 |
+| `20261203_base_d.json` | 5.0% | 6.32 | −164.0 | 1.32 |
+| **Gộp (TB theo seed)** | **6.7%** | **6.20** | **−159.5** | **1.30** |
+
+- A/A gộp (a0+d0 vs c+d): fitness −3.6 [−18.2, +10.1], KIA +0.06 [−0.35, +0.48], win −1.7%, rooms −0.16 [−0.46, +0.14]. Gộp 2 lần chạy thu hẹp CI KIA từ ~±0.6 còn ~±0.4.
+- Kiểm tra lại với mốc gộp 4:
+  - D4 ys20 ×2: KIA −0.45 [−0.84, −0.08], win −0.8%, rooms −0.45 [−0.72, −0.19] → vẫn **không giữ**: win không cao hơn, tiến độ kém rõ.
+  - D2' rg10: fitness +7.3 [−8.1, +23.9], KIA −0.28 [−0.83, +0.23] → vẫn không kết luận.
+
+**Mốc dev hiện tại:** mốc gộp 4 file trên. Quy trình so sánh mới ở PLAN.md P9.2 (cập nhật 2026-12-03).

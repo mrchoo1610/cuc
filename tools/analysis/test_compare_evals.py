@@ -21,6 +21,28 @@ def match(seed, **kw):
     return m
 
 
+class MergeRunsTests(unittest.TestCase):
+    def test_single_run_unchanged(self):
+        e = {"matches": [match(1, fitness=3.0)]}
+        self.assertIs(ce.merge_runs([e]), e)
+
+    def test_average_per_seed_and_common_seeds(self):
+        a = {"matches": [match(1, fitness=-10.0, swat_kia=4, win=True,
+                               metrics={"rooms_cleared": 2, "kia_ctx": {"X": 2}}),
+                         match(2, fitness=0.0)]}
+        b = {"matches": [match(1, fitness=-20.0, swat_kia=6, win=False,
+                               metrics={"rooms_cleared": 1, "kia_ctx": {"Y": 4}})]}
+        m = ce.merge_runs([a, b])
+        self.assertEqual(m["runs"], 2)
+        self.assertEqual([x["seed"] for x in m["matches"]], [1])
+        x = m["matches"][0]
+        self.assertAlmostEqual(ce.metric_value(x, "fitness"), -15.0)
+        self.assertAlmostEqual(ce.metric_value(x, "swat_kia"), 5.0)
+        self.assertAlmostEqual(ce.metric_value(x, "win"), 0.5)
+        self.assertAlmostEqual(ce.metric_value(x, "rooms_cleared"), 1.5)
+        self.assertEqual(x["metrics"]["kia_ctx"], {"X": 1.0, "Y": 2.0})
+
+
 class PairedTests(unittest.TestCase):
     def test_intersection_and_order(self):
         base = {"matches": [match(5), match(1), match(3)]}

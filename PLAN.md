@@ -1253,6 +1253,11 @@ Mỗi thay đổi (code hoặc doctrine): **giả thuyết → sửa → eval de
 - So sánh bằng `tools/analysis/compare_evals.py` (Python stdlib): ghép cặp theo seed, Δ trung bình và **95% CI bootstrap (10 000 lần, RNG seed cố định)** cho fitness, KIA, win, rooms_cleared, và Δ từng `kia_ctx`.
 - **Giữ** khi cận dưới CI của Δfitness > 0, **hoặc** cận trên CI của ΔKIA < 0 mà win không giảm. Ngược lại: bỏ, hoặc ghi "không kết luận" và chạy lại với 60 seed.
 - Mỗi quyết định ghi 1 dòng vào `docs/tuning-log.md` (ngày, thay đổi, file eval, Δ ± CI, quyết định).
+- **Cập nhật 2026-12-03 — mốc gộp:** 4 lần chạy mốc cùng code (gene = 0) lệch nhau tới 0.5 KIA, 11 fitness, 3.3% win. Từ nay:
+  - **Mốc** = gộp 4 file `20261202_dev60_a0_base`, `20261203_d0_measure`, `20261203_base_c`, `20261203_base_d` (trung bình theo seed).
+  - `compare_evals.py` nhận danh sách file phân cách bằng dấu phẩy cho mỗi bên: `compare_evals.py b1.json,b2.json,b3.json,b4.json n1.json[,n2.json]`.
+  - Ứng viên chạy 1 lần 60 seed để lọc. Nếu gần ngưỡng giữ hoặc compare báo KEEP → chạy lần 2 và quyết định trên **2 lần ứng viên vs mốc gộp**.
+  - Code đổi hành vi mặc định (gene giữ, enemy change) → dựng lại mốc gộp (≥ 2 lần chạy).
 
 ## P9.3 Bước A — Hạ tầng đo (không đổi hành vi)
 1. `tools/analysis/compare_evals.py`
