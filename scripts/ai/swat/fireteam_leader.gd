@@ -177,6 +177,7 @@ func tick(delta: float) -> void:
 			_active_drill.tick(delta, alive, _drill_enemies)
 			if _active_drill.phase == Drills.StackBreachDrill.Phase.DONE:
 				_finished_room = _active_drill.room
+				_active_drill.release_rear_guard()
 				_active_drill = null
 				_enter(Mode.ARRIVED, "room cleared")
 		elif mode == Mode.DRILL:
@@ -273,6 +274,8 @@ func resume_travel(reason: String) -> void:
 ## Drop an unfinished room-clear drill (commander abort). Room claims stay with the coordinator's timeout.
 func cancel_room_clear() -> void:
 	if mode == Mode.CLEARING:
+		if _active_drill != null:
+			_active_drill.release_rear_guard()
 		_active_drill = null
 		_enter(Mode.TRAVEL, "room clear cancelled")
 

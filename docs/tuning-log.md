@@ -49,4 +49,11 @@ File eval mới lưu ở `training/evals/<yyyymmdd>_<tag>.json` (tham số `--ta
 **Bài học A0–A2:** trong trận 240 s, thiếu đạn chưa phải nút thắt: SWAT thường chết trước khi cạn đạn, và điều kiện "còn < 1 băng + đang an toàn" rất hiếm khi đúng (≈ 2 lần / 60 trận). Code và gene giữ (mặc định 0) cho trận dài hơn hoặc khi SWAT sống lâu hơn.
 Lưu ý nhiễu: A1 win +10% mà chỉ có 2 lần chia đạn → biên độ dao động thuần nhiễu của win trên 60 seed có thể tới ~10%.
 
+**D0 (2026-12-03, chỉ đo):** thêm `kia_ctx` key `x:<phase/ctx>|<where>_<elev>_<dist>_<seen>` (where: tgt = phòng mục tiêu, room = phòng khác, camp = sân, out = ngoài trại; seen = nạn nhân đang ngắm đúng kẻ bắn mình). Eval `training/evals/20261203_d0_measure.json` so với a0_base: fitness −9.9 [−28.4, +7.7], hành vi không đổi (nhiễu).
+- `CLEAR/CLEARING:APPROACH_in` 2.08/trận: kẻ bắn **74% đứng ở sân**, 18% phòng khác, **2% phòng mục tiêu**; **78% nạn nhân không ngắm kẻ bắn mình**.
+- `CLEAR/DRILL_in` 0.92/trận: 87% từ sân, 87% unseen. `CLEAR/CLEARING:STACK_in` 0.67: 50% từ phòng khác (cửa sổ/cửa phòng bên cạnh).
+- **D2' gác hậu (`rear_guard_r=10`, `20261203_d2_rg10.json`) vs d0:** fitness +10.4 [−9.0, +29.3], KIA −0.50 [−1.12, +0.12], win 6.7→8.3% → **INCONCLUSIVE, gene giữ 0**. Gác hậu 2.33 lần/trận, hạ 0.68 địch/trận. KIA pha STACK 0.69→0.42 (gồm gác hậu), APPROACH gần như không đổi (2.16→2.06 gồm `:RG`): gác hậu chỉ vào vị trí khi đội đã chạy, nên không che được quãng chạy dài ~26 m.
+- **Sweep D2' vs d0:** r=5 fitness +4.2 [−14.4, +22.6], KIA −0.32; r=15 fitness −10.9 [−26.3, +3.0], KIA +0.17, win 1.7%. Không đơn điệu theo r (5 → 10 → 15: +4 / +10 / −11) → r=10 nhiều khả năng là nhiễu. STACK KIA giảm ở r=5/10 (0.69 → 0.42) nhưng APPROACH không đổi ở mọi r. **D2' không giữ, gene `rear_guard_r` = 0.** Nút thắt APPROACH cần xử lý trước khi đội chạy (D4: dọn sân).
+- Kết luận: chết khi tiếp cận cửa **không do phòng mục tiêu** mà do địch còn sống trong sân bắn vào lưng/sườn. Hướng D1 (flash/stack trước cửa) gần như không tác động; ưu tiên **an ninh sân trước khi vào phòng** (D4) và **người gác hậu hướng ra sân** khi APPROACH/STACK (D2').
+
 **Mốc dev hiện tại:** `training/evals/20261202_dev60_s1_skill.json` (B7b + E1 + E2 + S1). Mọi bước tuning sau so với file này.

@@ -40,6 +40,10 @@ extends Resource
 ## Max distance (m) to a dead teammate whose magazines a low-ammo bot goes to collect.
 @export_range(0.0, 20.0) var ammo_scav_range := 0.0
 
+# Rear guard at the room door (Phase 9 P9.15 D2'); 0 = off.
+## Radius (m) around the outer door point to find cover for one rear-guard member during APPROACH/STACK/BREACH_FLASH.
+@export_range(0.0, 15.0) var rear_guard_r := 0.0
+
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
 	["w_risk", 0.0, 5.0],
@@ -62,6 +66,7 @@ const GENES: Array = [
 	["elev_suppress_time", 0.0, 20.0],
 	["ammo_share_range", 0.0, 8.0],
 	["ammo_scav_range", 0.0, 20.0],
+	["rear_guard_r", 0.0, 15.0],
 ]
 
 

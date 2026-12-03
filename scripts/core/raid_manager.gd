@@ -832,6 +832,8 @@ func record_body_hit(_shooter: Node, _victim: Node, part_label: String, _effect_
 
 func record_kill(killer: Node, victim: Node) -> void:
 	_kills += 1
+	if commander != null and killer is SquadBot and (killer as SquadBot).team == 0 and (killer as SquadBot).rear_guard_active:
+		commander.metrics["rear_guard_kills"] = int(commander.metrics.get("rear_guard_kills", 0)) + 1
 	var k := (killer as SquadBot).bot_name if killer is SquadBot else "Stray Fire"
 	var v := (victim as SquadBot).bot_name if victim is SquadBot else "Unit"
 	_log("%s eliminated %s" % [k, v])

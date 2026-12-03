@@ -150,6 +150,7 @@ func setup(
 		"secure_count": 0, "secure_time_sum": 0.0, "secure_quiet_exit": 0, "secure_timeout": 0,
 		"elev_hold_count": 0, "elev_hold_time_sum": 0.0, "elev_hold_quiet_exit": 0, "elev_hold_timeout": 0,
 		"ammo_shared": 0, "ammo_scavenged": 0, "ammo_scav_aborted": 0, "primary_restored": 0,
+		"rear_guard_count": 0, "rear_guard_kills": 0,
 		"swat_shots": 0, "swat_hits": 0, "swat_shots_ge30": 0, "swat_hits_ge30": 0, "enemy_shots": 0, "enemy_hits": 0,
 	}
 	_enemy_last_y.clear()
@@ -272,6 +273,7 @@ func _update_metrics(swat: Array[SquadBot], pname: String) -> void:
 						var dist := kp.distance_to((b as SquadBot).global_position)
 						kk = "killer_%s_%s_%s" % ["room" if in_room else ("camp" if _camp_rect.has_point(Vector2(kp.x, kp.z)) else "outside"), "elev" if kp.y > 2.5 else "ground", "lt15" if dist < 15.0 else ("lt30" if dist < 30.0 else "ge30")]
 					kctx[kk] = int(kctx.get(kk, 0)) + 1
+					kctx["x:%s|%s" % [key, _killer_tag(b as SquadBot, k_node)]] = int(kctx.get("x:%s|%s" % [key, _killer_tag(b as SquadBot, k_node)], 0)) + 1
 		metrics["kia_ctx"] = kctx
 	_last_alive = swat.size()
 	_death_ctx.clear()
@@ -324,6 +326,33 @@ func _note_room_fail(ft: FireteamLeader) -> void:
 	metrics["room_fail"] = int(metrics.get("room_fail", 0)) + 1
 
 
+## Measurement only: cross-tab tag for a KIA — where the killer stood relative to the victim's drill target room
+## (tgt = in the target room, room = another room, camp = courtyard, out = outside), elev/ground, distance band,
+## and whether the victim was engaging that killer (seen) or not (unseen).
+func _killer_tag(victim: SquadBot, k_node) -> String:
+	if not (k_node is Node3D) or not is_instance_valid(k_node):
+		return "unknown"
+	var kp := (k_node as Node3D).global_position
+	var p3 := Vector3(kp.x, 1.0, kp.z)
+	var tgt: RoomVolume = null
+	var ft = victim.fireteam
+	if ft != null and is_instance_valid(ft) and ft._active_drill != null and ft._active_drill is Drills.StackBreachDrill:
+		tgt = (ft._active_drill as Drills.StackBreachDrill).room
+	var where := "camp" if _camp_rect.has_point(Vector2(kp.x, kp.z)) else "out"
+	if tgt != null and is_instance_valid(tgt) and tgt.contains_point(p3):
+		where = "tgt"
+	elif _camp != null:
+		for r in _camp.get_rooms():
+			if (r as RoomVolume).contains_point(p3):
+				where = "room"
+				break
+	var dist := kp.distance_to(victim.global_position)
+	var band := "lt15" if dist < 15.0 else ("lt30" if dist < 30.0 else "ge30")
+	var raw: Variant = victim._target_enemy
+	var seen := "seen" if is_instance_valid(raw) and raw == k_node else "unseen"
+	return "%s_%s_%s_%s" % [where, "elev" if kp.y > 2.5 else "ground", band, seen]
+
+
 func _bot_ctx(b: SquadBot) -> String:
 	var ft = b.fireteam
 	if ft == null:
@@ -331,6 +360,8 @@ func _bot_ctx(b: SquadBot) -> String:
 	var m: String = FireteamLeader.Mode.keys()[ft.mode]
 	if ft.mode == FireteamLeader.Mode.CLEARING and ft._active_drill != null:
 		m += ":" + str(Drills.StackBreachDrill.Phase.keys()[ft._active_drill.phase])
+		if b.rear_guard_active:
+			m += ":RG"
 	return m + ("_in" if _camp_rect.has_point(Vector2(b.global_position.x, b.global_position.z)) else "_out")
 
 
@@ -632,6 +663,9 @@ func _tick_clear(enemy_bots: Array) -> void:
 				ft._active_drill.intel = intel
 				ft._active_drill.metrics = metrics
 				ft._active_drill.log_cb = _log
+				ft._active_drill.rear_guard_r = doctrine.rear_guard_r if doctrine != null else 0.0
+				ft._active_drill.cover_points = _camp.get_cover_points() if _camp != null else []
+				ft._active_drill.rooms = _camp.get_rooms() if _camp != null else []
 			metrics["room_starts"] = int(metrics.get("room_starts", 0)) + 1
 		elif _team_room.get(ft) != room:
 			_team_room[ft] = room

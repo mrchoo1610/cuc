@@ -1548,3 +1548,39 @@ Mốc mới cùng code (gene = 0) để có số đo `ammo`. A1: `--set=ammo_sha
 Chẩn đoán kỳ vọng: `ammo_shared` / `ammo_scavenged` > 0; `swat_sidearm_end` + `swat_out_end` giảm; `swat_primary_left` tăng. Quyết định theo P9.2; gene được giữ → `baseline_doctrine.tres`.
 
 *Kết quả (2026-12-02): **BỎ / không kết luận cả A1 và A2** (gene giữ mặc định 0).* Mỗi cơ chế chỉ kích hoạt ≈ 2 lần / 60 trận vì SWAT thường chết trước khi cạn đạn; chênh lệch fitness/win nằm trong nhiễu. Chi tiết: `docs/tuning-log.md`.
+
+## P9.15 D2' — Gác hậu khi tiếp cận cửa phòng (spec 2026-12-03)
+
+*Bằng chứng (D0, `training/evals/20261203_d0_measure.json`):* `CLEAR/CLEARING:APPROACH_in` 2.08 KIA/trận; kẻ bắn 74% ở **sân**, 18% phòng khác, 2% phòng mục tiêu; 78% nạn nhân đang không ngắm kẻ bắn mình. `STACK_in` 0.67/trận, 50% từ phòng khác.
+*Ý tưởng:* khi fireteam chạy tới cửa và xếp hàng (APPROACH, STACK, BREACH_FLASH), 1 thành viên tách ra, núp ở cover gần cửa (ngoài phòng) và chĩa súng ra sân / phòng bên cạnh. Những người còn lại làm drill như cũ. Gác hậu nhập lại đội khi drill vào pha ENTER.
+
+### Gene (SwatDoctrine, thêm **cuối** mảng GENES, mặc định 0 = tắt)
+- `rear_guard_r` ∈ [0, 15]: bán kính (m) tìm cover cho gác hậu quanh điểm cửa ngoài `_entry_outside`. **0 = tắt** (hành vi cũ y hệt). `dim()` → 22. Vector cũ 21 phần tử → gene mới = 0.
+- `RaidCommander` truyền gene vào drill ngay sau `ft._active_drill.log_cb = _log` (raid_commander.gd ~dòng 662): `rear_guard_r`, `cover_points` (= `_camp.get_cover_points()`), `rooms` (= `_camp.get_rooms()`). Không có `_camp` → mảng rỗng.
+
+### Drills.StackBreachDrill — thay đổi
+Biến mới: `var rear_guard_r := 0.0`, `var cover_points: Array = []`, `var rooms: Array = []`, `var rear_guard: SquadBot = null`, `var _rg_picked := false`, `var _rg_cover: CoverPoint = null`, `var _rg_face_t := 0.0`, `var _rg_home := Vector3.ZERO` (tâm đội lúc bắt đầu drill = hướng sân phía sau).
+Hằng số: `RG_MIN_TEAM := 3` (cần ≥ 3 người sống để tách gác hậu, giữ ≥ 2 người vào phòng), `RG_FACE_INTERVAL := 0.5`, `RG_BACK := 4.0`.
+
+Trong `tick()`, ngay sau check DONE/empty và trước `match phase`:
+1. **Chọn 1 lần** (`not _rg_picked`, phase == APPROACH): `_rg_picked = true`. Nếu `rear_guard_r > 0`, `combat == true`, `members.size() >= RG_MIN_TEAM` → `_rg_home` = tâm members; chọn `rear_guard` = member **xa `_entry_outside` nhất** (cuối hàng), nhưng không phải `_find_flasher(members)` nếu còn lựa chọn khác. Đặt `rear_guard.rear_guard_active = true` (biến mới SquadBot, mặc định false). `_count("rear_guard_count")`. Chọn cover (xem 3). Log `"%s REAR GUARD %s"`.
+2. **Lọc members:** nếu `rear_guard` hợp lệ, còn sống, phase ∈ {APPROACH, STACK, BREACH_FLASH} → `team` = members trừ `rear_guard`; mọi logic cũ của các pha dùng `team` thay cho `members` (kể cả `dual`, smoke, `_measure_approach`). Nếu `team.size() < 2` → **thả** gác hậu (bước 4) và dùng members đầy đủ.
+3. **Cover gác hậu:** ứng viên = `cover_points` hợp lệ, `cp.is_available(rear_guard)`, không nằm trong phòng nào của `rooms` (`r.contains_point(cp.global_position)`), khoảng cách phẳng tới `_entry_outside` ≤ `rear_guard_r`. Mối đe dọa = mối đe dọa gần nhất trong `known_threats(members)` mà **không** nằm trong `room` mục tiêu (`_in_room_2d`); không có → không có threat. Dùng `Drills.pick_hold_cover(_entry_outside, cands, rear_guard_r, 6.0 if has_threat else 0.0)` với `"protects": has_threat and cp.protects_from(threat)`. Không có cover → điểm `_snap(_entry_outside - _entry_normal * RG_BACK)` không cover. Chọn lại cover chỉ khi `_rg_cover` không còn available cho guard.
+4. **Mỗi tick khi đang gác** (sau khi lọc, trước `match`): `_rg_face_t -= delta`; khi ≤ 0 (reset `RG_FACE_INTERVAL`) tính hướng nhìn: threat ngoài phòng mục tiêu gần guard nhất nếu có, nếu không → hướng từ `_entry_outside` về `_rg_home`. Gọi `rear_guard.set_task(SquadBot.TaskKind.HOLD, pos, _rg_cover, face_point, 1.0)` (cùng kiểu tham số như `_secure_assign` ở raid_commander: tham số face là vector hướng hay điểm — **làm theo đúng cách HOLD đang dùng trong `_secure_assign`**).
+5. **Thả gác hậu** khi phase rời {APPROACH, STACK, BREACH_FLASH} (tức ENTER/CLEAR/DONE), khi guard chết, hoặc khi `team.size() < 2`: `rear_guard.rear_guard_active = false` (nếu còn hợp lệ), `rear_guard = null`. Không chọn lại lần 2 trong cùng drill. Sau khi thả, guard là member bình thường → các pha sau (ENTER/CLEAR) giao task cho nó như cũ.
+6. Drill kết thúc bất thường (fireteam bỏ drill: `_active_drill = null` ở fireteam_leader.gd ~dòng 180 và ~276) → phải reset cờ: thêm hàm `release_rear_guard()` public trong drill và gọi ở cả 2 chỗ trước khi gán null.
+
+### Đo (không đổi hành vi)
+- Metric commander mới (khởi tạo 0 trong dict metrics, cộng vào `count_sum` của eval_doctrine): `rear_guard_count`, `rear_guard_kills`.
+- `rear_guard_kills`: trong `RaidManager.record_kill(killer, victim)`: nếu `commander != null`, killer là SquadBot team 0 và `killer.rear_guard_active` → `commander.metrics["rear_guard_kills"] += 1`.
+- `RaidCommander._bot_ctx(b)`: nếu `b.rear_guard_active` → nối `":RG"` sau tên pha drill (vd `CLEARING:APPROACH:RG_in`) để KIA của gác hậu tách riêng.
+
+### Test (tools/test_tuning.gd, mục "== rear guard (P9.15)")
+- Gene mặc định 0; `rear_guard_r` 99 clamp về 15; `dim() == 22` (sửa check cũ 21 → 22); vector 21 phần tử → `rear_guard_r == 0`.
+- Nếu tách được thành hàm static thuần (vd `static func pick_rear_guard(dists: Array, flasher_idx: int) -> int` trả về index xa nhất, bỏ flasher khi còn lựa chọn khác; `-1` khi rỗng) thì test nó: xa nhất được chọn; flasher bị bỏ qua; chỉ có flasher → chọn flasher; rỗng → −1.
+
+### Định nghĩa xong
+- `run_tests.bat` ALL PASSED.
+- Chạy 1 trận ép bật: `run_scenario.gd ... --set=rear_guard_r:10` (seed 2000–2002, preset 2) — log có `REAR GUARD`, metric `rear_guard_count > 0`, không lỗi script.
+- Với gene = 0: không đổi hành vi (không tạo task mới, không đổi `members`).
+- Eval (Opus làm): `--set=rear_guard_r:10` 60 seed dev so với `20261203_d0_measure.json` theo P9.2.

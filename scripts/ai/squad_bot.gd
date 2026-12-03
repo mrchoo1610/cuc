@@ -351,6 +351,8 @@ var elev_priority := 0.0
 # --- Ammunition logistics (P9.14, AmmoLogistics). Both ranges 0 = off (SwatDoctrine genes). ---
 var ammo_share_range := 0.0
 var ammo_scav_range := 0.0
+## True while this bot is detached from its stack as the door rear guard (StackBreachDrill, P9.15). Measurement + kill attribution.
+var rear_guard_active := false
 var _primary_model := "" ## primary weapon kind, set once (stays while the sidearm is drawn)
 var _sidearm_store: Array = [] ## [ammo, spare_mags] of the pistol while the primary is restored
 var _ammo_check_t := 0.0

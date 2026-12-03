@@ -70,7 +70,7 @@ func _run() -> void:
 	_ok(is_equal_approx(ed.elev_priority, 30.0), "elev_priority 50 clamps to 30")
 	ed.apply_overrides({"elev_suppress_time": 12})
 	_ok(is_equal_approx(ed.elev_suppress_time, 12.0), "elev_suppress_time 12 kept")
-	_ok(SwatDoctrine.dim() == 21, "dim() == 21 (got %d)" % SwatDoctrine.dim())
+	_ok(SwatDoctrine.dim() == 22, "dim() == 22 (got %d)" % SwatDoctrine.dim())
 	var ev0 := ed.to_vector()
 	var ev1 := SwatDoctrine.from_vector(ev0).to_vector()
 	var eerr := 0.0
@@ -119,6 +119,22 @@ func _run() -> void:
 	av.fill(0.5)
 	var ad2 := SwatDoctrine.from_vector(av)
 	_ok(ad2.ammo_share_range == 0.0 and ad2.ammo_scav_range == 0.0, "19-element vector -> ammo genes 0")
+
+	print("== rear guard (P9.15)")
+	var rd := SwatDoctrine.new()
+	_ok(rd.rear_guard_r == 0.0, "rear_guard_r defaults to 0")
+	rd.apply_overrides({"rear_guard_r": 99})
+	_ok(is_equal_approx(rd.rear_guard_r, 15.0), "rear_guard_r 99 clamps to 15")
+	var rv := PackedFloat32Array()
+	rv.resize(21)
+	rv.fill(0.5)
+	_ok(SwatDoctrine.from_vector(rv).rear_guard_r == 0.0, "21-element vector -> rear_guard_r 0")
+	_ok(SwatDoctrine.dim() == 22, "dim() == 22")
+	var SBD = Drills.StackBreachDrill
+	_ok(SBD.pick_rear_guard([2.0, 9.0, 5.0], -1) == 1, "pick_rear_guard: farthest from the door")
+	_ok(SBD.pick_rear_guard([2.0, 9.0, 5.0], 1) == 2, "pick_rear_guard: skips the flasher")
+	_ok(SBD.pick_rear_guard([4.0], 0) == 0, "pick_rear_guard: only the flasher -> flasher")
+	_ok(SBD.pick_rear_guard([], -1) == -1, "pick_rear_guard: empty -> -1")
 
 	print("== GateAssaultDrill ELEV_SUPPRESS (B3)")
 	var ph: Dictionary = Drills.GateAssaultDrill.Phase

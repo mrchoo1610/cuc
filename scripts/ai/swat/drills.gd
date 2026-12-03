@@ -63,6 +63,20 @@ class StackBreachDrill:
 	var _frag_wait := 0.0
 	var _approach_logged := false # measurement only (approach_* metrics)
 
+	# --- Rear guard (P9.15): one member peels off to a cover near the outer door and watches the courtyard. ---
+	const RG_MIN_TEAM := 3
+	const RG_FACE_INTERVAL := 0.5
+	const RG_BACK := 4.0
+	## Commander sets these: rear_guard_r (SwatDoctrine gene, 0 = off), the camp's cover points and rooms.
+	var rear_guard_r := 0.0
+	var cover_points: Array = []
+	var rooms: Array = []
+	var rear_guard: SquadBot = null
+	var _rg_picked := false
+	var _rg_cover: CoverPoint = null
+	var _rg_face_t := 0.0
+	var _rg_home := Vector3.ZERO
+
 
 	func setup(
 		p_room: RoomVolume,
@@ -199,13 +213,16 @@ class StackBreachDrill:
 		return p
 
 
-	func tick(delta: float, members: Array[SquadBot], enemy_bots: Array) -> void:
-		if phase == Phase.DONE or members.is_empty():
+	func tick(delta: float, all_members: Array[SquadBot], enemy_bots: Array) -> void:
+		if phase == Phase.DONE or all_members.is_empty():
 			phase = Phase.DONE
+			release_rear_guard()
 			return
 		phase_time += delta
 		var center := room.bounds.get_center()
 		center.y = 0.0
+		# `members` = the team without the rear guard while one is active (identical to all_members otherwise).
+		var members: Array[SquadBot] = _rear_guard_step(delta, all_members)
 
 		var dual := door_b != null and is_instance_valid(door_b) and members.size() >= 3
 		match phase:
@@ -349,6 +366,143 @@ class StackBreachDrill:
 					phase = Phase.DONE
 					if _coord != null:
 						_coord.release_room_claims(room.room_id)
+
+
+	## Index of the member farthest from the door (rear of the file); the flasher is skipped unless it is the only choice.
+	## dists = flat distance of each member to the outer door point; flasher_idx = index of the flasher or -1. -1 when empty.
+	static func pick_rear_guard(dists: Array, flasher_idx: int) -> int:
+		var best := -1
+		var best_d := -INF
+		for i in dists.size():
+			if i == flasher_idx:
+				continue
+			if float(dists[i]) > best_d:
+				best_d = float(dists[i])
+				best = i
+		if best < 0 and flasher_idx >= 0 and flasher_idx < dists.size():
+			return flasher_idx
+		return best
+
+
+	func _rg_phase_ok() -> bool:
+		return phase == Phase.APPROACH or phase == Phase.STACK or phase == Phase.BREACH_FLASH
+
+
+	## Drop the rear guard (public: FireteamLeader calls it when it abandons the drill).
+	func release_rear_guard() -> void:
+		var raw: Variant = rear_guard
+		if raw != null and is_instance_valid(raw):
+			(raw as SquadBot).rear_guard_active = false
+		rear_guard = null
+
+
+	## Picks / maintains the rear guard and returns the members the phase logic should use (guard excluded while active).
+	func _rear_guard_step(delta: float, all: Array[SquadBot]) -> Array[SquadBot]:
+		if not _rg_picked and phase == Phase.APPROACH:
+			_rg_picked = true
+			if rear_guard_r > 0.0 and combat and all.size() >= RG_MIN_TEAM:
+				_rg_pick(all)
+		var raw: Variant = rear_guard
+		if raw == null:
+			return all
+		if not is_instance_valid(raw) or not (raw as SquadBot).is_alive() or not _rg_phase_ok():
+			release_rear_guard()
+			return all
+		var guard := raw as SquadBot
+		var team: Array[SquadBot] = []
+		for m in all:
+			if m != guard:
+				team.append(m)
+		if team.size() < 2:
+			release_rear_guard()
+			return all
+		_rg_face_t -= delta
+		if _rg_face_t <= 0.0:
+			_rg_face_t = RG_FACE_INTERVAL
+			_rg_hold(guard, all)
+		return team
+
+
+	func _rg_pick(all: Array[SquadBot]) -> void:
+		var c := Vector3.ZERO
+		for m in all:
+			c += m.global_position
+		c /= float(all.size())
+		_rg_home = c
+		var dists: Array = []
+		for m in all:
+			dists.append(Vector2(m.global_position.x - _entry_outside.x, m.global_position.z - _entry_outside.z).length())
+		var flasher := _find_flasher(all)
+		var idx := pick_rear_guard(dists, all.find(flasher) if flasher != null else -1)
+		if idx < 0:
+			return
+		rear_guard = all[idx]
+		rear_guard.rear_guard_active = true
+		_count("rear_guard_count")
+		_rg_cover = _rg_choose_cover(rear_guard, all)
+		_rg_face_t = 0.0
+		if log_cb.is_valid():
+			log_cb.call("%s REAR GUARD %s" % [room.room_id, rear_guard.bot_name])
+
+
+	## Nearest known threat (to `from`) that is not inside the target room; has=false when there is none.
+	func _rg_threat(all: Array[SquadBot], from: Vector3) -> Dictionary:
+		var best := INF
+		var out := {"has": false, "pos": Vector3.ZERO}
+		for t in known_threats(all):
+			if _in_room_2d(t):
+				continue
+			var d := Vector2(t.x - from.x, t.z - from.z).length()
+			if d < best:
+				best = d
+				out = {"has": true, "pos": t}
+		return out
+
+
+	func _rg_choose_cover(guard: SquadBot, all: Array[SquadBot]) -> CoverPoint:
+		var th := _rg_threat(all, guard.global_position)
+		var has_threat: bool = th["has"]
+		var threat: Vector3 = th["pos"]
+		var cands: Array = []
+		var cps: Array[CoverPoint] = []
+		for raw in cover_points:
+			var cp := raw as CoverPoint
+			if cp == null or not is_instance_valid(cp) or not cp.is_available(guard):
+				continue
+			var cpp := cp.global_position
+			if Vector2(cpp.x - _entry_outside.x, cpp.z - _entry_outside.z).length() > rear_guard_r:
+				continue
+			var in_room := false
+			for r in rooms:
+				if (r as RoomVolume).contains_point(cpp):
+					in_room = true
+					break
+			if in_room:
+				continue
+			cands.append({"pos": cpp, "protects": has_threat and cp.protects_from(threat)})
+			cps.append(cp)
+		var i := Drills.pick_hold_cover(_entry_outside, cands, rear_guard_r, 6.0 if has_threat else 0.0)
+		return cps[i] if i >= 0 else null
+
+
+	func _rg_hold(guard: SquadBot, all: Array[SquadBot]) -> void:
+		if _rg_cover != null:
+			var craw: Variant = _rg_cover
+			if not is_instance_valid(craw) or not (craw as CoverPoint).is_available(guard):
+				_rg_cover = _rg_choose_cover(guard, all)
+		var cover: CoverPoint = _rg_cover
+		if cover != null and not is_instance_valid(cover):
+			cover = null
+		var pos := cover.global_position if cover != null else _snap(_entry_outside + _entry_normal * RG_BACK)
+		var th := _rg_threat(all, guard.global_position)
+		# direction, like RaidCommander._secure_assign (task_face is added to the bot position)
+		var face: Vector3
+		if bool(th["has"]):
+			var tp: Vector3 = th["pos"]
+			face = Vector3(tp.x - guard.global_position.x, 0.0, tp.z - guard.global_position.z).normalized()
+		else:
+			face = Vector3(_rg_home.x - _entry_outside.x, 0.0, _rg_home.z - _entry_outside.z).normalized()
+		guard.set_task(SquadBot.TaskKind.HOLD, pos, cover, face, 1.0)
 
 
 	## Frag into the room centre by the member with a frag closest to the entry (SwatSkills checks range and friendly exposure).
