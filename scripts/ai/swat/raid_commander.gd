@@ -88,6 +88,7 @@ var _ft_loss_time: Array[float] = []
 var _yard_used := {} # FireteamLeader -> room_id that already had its yard SECURE (P9.16)
 var _team_secure := {} # FireteamLeader -> {"t0": float, "quiet": float, "n": int}
 var _secure_seen := {} # FireteamLeader -> true (already handled once in CLEAR)
+var _overwhelm_logged := false
 var _dt := 0.0
 
 
@@ -145,6 +146,7 @@ func setup(
 	_team_secure.clear()
 	_yard_used.clear()
 	_secure_seen.clear()
+	_overwhelm_logged = false
 	for ft in _fireteams:
 		_ft_alive.append(ft.alive_members().size())
 		_ft_loss_time.append(-99.0)
@@ -559,6 +561,7 @@ func _enter_clear(reason: String) -> void:
 	_team_secure.clear()
 	_yard_used.clear()
 	_secure_seen.clear()
+	_overwhelm_logged = false
 	if _gate_drill != null:
 		_end_gate_drill(reason)
 	if not _anvil_pushed:
@@ -631,10 +634,63 @@ func _tick_abort(swat: Array[SquadBot]) -> void:
 	_begin_breach(next_i, "regrouped")
 
 
+func _active_enemies(enemy_bots: Array) -> Array[SquadBot]:
+	var out: Array[SquadBot] = []
+	for e in enemy_bots:
+		if is_instance_valid(e) and e.has_method("is_alive") and e.is_alive() and not bool(e.get("surrendered")) and e is SquadBot:
+			out.append(e as SquadBot)
+	return out
+
+
+func _room_has_active_enemy(room: RoomVolume, active: Array[SquadBot]) -> bool:
+	if room == null:
+		return false
+	for e in active:
+		var ep := e.global_position
+		if room.contains_point(Vector3(ep.x, 1.0, ep.z)):
+			return true
+	return false
+
+
+func _is_overwhelming(swat_count: int, enemy_count: int) -> bool:
+	return swat_count >= 2 and (swat_count >= enemy_count or (enemy_count <= 8 and swat_count >= 3))
+
+
+func _assign_overwhelm_hunt(ft: FireteamLeader, alive: Array[SquadBot], active: Array[SquadBot]) -> void:
+	if active.is_empty():
+		return
+	var c := _centroid(alive)
+	var target: SquadBot = active[0]
+	var best_d := INF
+	for e in active:
+		var d := Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length()
+		if d < best_d:
+			best_d = d
+			target = e
+	ft.begin_external("overwhelm hunt")
+	var tp := target.global_position
+	for b in alive:
+		var dir := Vector3(tp.x - b.global_position.x, 0.0, tp.z - b.global_position.z)
+		dir.y = 0.0
+		dir = dir.normalized() if dir.length_squared() > 0.01 else Vector3.FORWARD
+		b.set_task(SquadBot.TaskKind.MOVE_TO, tp, null, dir, 1.15)
+
+
 func _tick_clear(enemy_bots: Array) -> void:
 	if _fireteams.is_empty():
 		return
 	_merge_lone_survivors()
+	var swat_alive := _alive_swat()
+	var active_enemies := _active_enemies(enemy_bots)
+	var overwhelm := _is_overwhelming(swat_alive.size(), active_enemies.size())
+	if overwhelm:
+		if not _overwhelm_logged:
+			_overwhelm_logged = true
+			_log("Commander: OVERWHELM (%d SWAT vs %d enemies) -> all-out assault" % [swat_alive.size(), active_enemies.size()])
+		for r in clear_queue:
+			if not cleared_rooms.has(r.room_id) and not _room_has_active_enemy(r, active_enemies):
+				cleared_rooms[r.room_id] = true
+				_rooms_in_progress.erase(r.room_id)
 	var any_alive := false
 	for ft in _fireteams:
 		var alive := ft.alive_members()
@@ -642,6 +698,13 @@ func _tick_clear(enemy_bots: Array) -> void:
 			_release_team_rooms(ft)
 			continue
 		any_alive = true
+		if overwhelm:
+			if _team_secure.has(ft):
+				_secure_end(ft, "overwhelm")
+			if ft.is_clearing_room() and ft._active_drill != null:
+				if not _room_has_active_enemy(ft._active_drill.room, active_enemies) and ft._active_drill.phase <= Drills.StackBreachDrill.Phase.STACK:
+					ft.cancel_room_clear()
+					_release_team_rooms(ft)
 		if ft.is_clearing_room():
 			continue
 		var first_seen := not _secure_seen.has(ft)
@@ -652,26 +715,32 @@ func _tick_clear(enemy_bots: Array) -> void:
 			_rooms_in_progress.erase(done.room_id)
 			_team_room.erase(ft)
 			_log("Commander: %s cleared %s (%d/%d)" % [ft.name, done.room_id, cleared_rooms.size(), clear_queue.size()])
-		if _team_secure.has(ft):
-			if _secure_tick(ft, alive):
+		if not overwhelm:
+			if _team_secure.has(ft):
+				if _secure_tick(ft, alive):
+					continue
+			elif ft.mode != FireteamLeader.Mode.DRILL and (first_seen or done != null) and alive.size() >= 2 and ft._in_contact(alive):
+				_secure_begin(ft, alive)
 				continue
-		elif ft.mode != FireteamLeader.Mode.DRILL and (first_seen or done != null) and alive.size() >= 2 and ft._in_contact(alive):
-			_secure_begin(ft, alive)
-			continue
-		if ft.mode == FireteamLeader.Mode.DRILL:
-			continue
+			if ft.mode == FireteamLeader.Mode.DRILL:
+				continue
 		var room := _pick_room_for(ft, alive)
+		if room == null:
+			if overwhelm and not active_enemies.is_empty():
+				_assign_overwhelm_hunt(ft, alive, active_enemies)
+			continue
 		var entry := _room_entry(room)
 		var c := _centroid(alive)
 		var d_entry := Vector2(c.x - entry.x, c.z - entry.z).length()
 		if (d_entry <= (doctrine.room_start_dist if doctrine != null else ROOM_START_DIST) and _any_inside_camp(alive)) or d_entry <= 6.0:
-			var yt := _yard_threats(alive)
-			if not yt.is_empty():
-				metrics["room_start_yard_known"] = int(metrics.get("room_start_yard_known", 0)) + 1
-				if doctrine != null and doctrine.yard_secure_max > 0.0 and alive.size() >= 2 and _yard_used.get(ft, "") != room.room_id:
-					_yard_used[ft] = room.room_id
-					_secure_begin(ft, alive, true)
-					continue
+			if not overwhelm:
+				var yt := _yard_threats(alive)
+				if not yt.is_empty():
+					metrics["room_start_yard_known"] = int(metrics.get("room_start_yard_known", 0)) + 1
+					if doctrine != null and doctrine.yard_secure_max > 0.0 and alive.size() >= 2 and _yard_used.get(ft, "") != room.room_id:
+						_yard_used[ft] = room.room_id
+						_secure_begin(ft, alive, true)
+						continue
 			_rooms_in_progress[room.room_id] = ft
 			_team_room.erase(ft)
 			ft.start_room_clear(room, _find_room_door(room), _proj_parent, _bm, _vfx_parent, _coord, enemy_bots, _camp.get_doors_for_room(room.room_id) if _camp != null else [])
@@ -698,7 +767,7 @@ func _tick_clear(enemy_bots: Array) -> void:
 		if not cleared_rooms.has(r.room_id):
 			all_done = false
 			break
-	if all_done:
+	if all_done and (not overwhelm or active_enemies.is_empty()):
 		_enter(Phase.CONSOLIDATE, "all rooms cleared")
 
 
