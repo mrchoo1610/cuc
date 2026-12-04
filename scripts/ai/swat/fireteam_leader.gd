@@ -189,6 +189,13 @@ func tick(delta: float) -> void:
 		else:
 			_update_route(alive)
 			var arrived := route.size() > 0 and route_idx >= route.size()
+			if arrived and not alive.is_empty():
+				var c := Vector3.ZERO
+				for b in alive:
+					c += b.global_position
+				c /= float(alive.size())
+				if _flat_dist(c, route[route.size() - 1]) > ARRIVE_COVER_RADIUS:
+					arrived = false
 			var contact := _in_contact(alive)
 			var quiet_now := _is_quiet(alive)
 			if quiet_now:
@@ -593,26 +600,33 @@ func _assign_roles(alive: Array[SquadBot]) -> void:
 	for raw in mover:
 		center += (raw as SquadBot).global_position
 	center /= float(mover.size())
-	var picks := _pick_bound_targets(mover, center, heading, alive)
+	var lead_s := 0.0
+	for b in alive:
+		lead_s = maxf(lead_s, _project(b.global_position))
+	var eff_len := bound_length * (1.45 if _has_momentum(alive) else 1.0)
+	var has_straggler := false
+	for raw in mover:
+		if _project((raw as SquadBot).global_position) < lead_s - bound_length * 1.5:
+			has_straggler = true
+			break
+	var picks := _pick_bound_targets(mover, center, heading, alive) if not has_straggler else []
 	if picks.is_empty():
-		# nowhere to go: hold (somebody sees the enemy) or push along the route
-		if _anyone_sees_enemy(alive):
+		# Hold in place while someone has LOS (unless a straggler needs to catch up), otherwise push along the route.
+		if _anyone_sees_enemy(alive) and not has_straggler:
 			_mover_hold = true
 			for raw in mover:
 				var b := raw as SquadBot
 				var cp := _held_cover(b)
 				b.set_task(SquadBot.TaskKind.HOLD, cp.global_position if cp != null else b.global_position, cp, heading, 1.0)
 			return
-		var eff_len := bound_length * (1.45 if _has_momentum(alive) else 1.0)
-		var target := _snap(_route_point_at(_project(center) + eff_len))
 		var right := heading.cross(Vector3.UP)
 		for i in mover.size():
+			var b := mover[i] as SquadBot
+			var base_s := _project(b.global_position) if has_straggler else _project(center)
+			var target := _snap(_route_point_at(base_s + eff_len))
 			var p := _snap(target + right * 1.8 * (float(i) - float(mover.size() - 1) * 0.5))
-			picks.append({"pos": p, "cover": null})
-		# keep the order of the pair
-		for i in mover.size():
-			(mover[i] as SquadBot).set_task(SquadBot.TaskKind.BOUND, picks[i]["pos"], null, heading, 1.0)
-			_bound_targets.append(picks[i]["pos"])
+			b.set_task(SquadBot.TaskKind.BOUND, p, null, heading, 1.0)
+			_bound_targets.append(p)
 		return
 	# match members to targets by distance (greedy for 2)
 	var order: Array = mover.duplicate()

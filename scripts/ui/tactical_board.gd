@@ -3,8 +3,9 @@ extends Control
 ## Phase 8: live top-down tactical board for the SWAT leader (bottom-right of the Camp Raid screen).
 ## Shows only what SWAT knows (intel). Read-only: pulls get_board_state() at 10 Hz and redraws in _draw().
 
-enum BoardMode { NORMAL, LARGE, HIDDEN }
+enum BoardMode { SMALL, NORMAL, LARGE, HIDDEN }
 
+const SIZE_SMALL := Vector2(260.0, 220.0)
 const SIZE_NORMAL := Vector2(380.0, 320.0)
 const SIZE_LARGE := Vector2(620.0, 520.0)
 const MARGIN := 12.0
@@ -25,8 +26,10 @@ const COL_BLUE := Color(0.35, 0.6, 1.0)
 const COL_OTHER := Color(0.9, 0.8, 0.4)
 const COL_THREAT := Color(1.0, 0.15, 0.15)
 const COL_GATE_BREACH := Color(1.0, 0.85, 0.2)
+const GRID_COLS := 8
+const GRID_ROWS := 8
 
-var board_mode: BoardMode = BoardMode.NORMAL
+var board_mode: BoardMode = BoardMode.SMALL
 var last_draw_us := 0
 
 var _mgr: Node = null
@@ -63,7 +66,7 @@ func set_board_mode(m: BoardMode) -> void:
 
 
 func cycle() -> void:
-	set_board_mode(((int(board_mode) + 1) % 3) as BoardMode)
+	set_board_mode(((int(board_mode) + 1) % BoardMode.size()) as BoardMode)
 
 
 func get_avg_draw_us() -> float:
@@ -72,7 +75,12 @@ func get_avg_draw_us() -> float:
 
 func _apply_mode() -> void:
 	visible = board_mode != BoardMode.HIDDEN
-	var sz := SIZE_LARGE if board_mode == BoardMode.LARGE else SIZE_NORMAL
+	var sz := SIZE_NORMAL
+	match board_mode:
+		BoardMode.SMALL:
+			sz = SIZE_SMALL
+		BoardMode.LARGE:
+			sz = SIZE_LARGE
 	anchor_left = 1.0
 	anchor_right = 1.0
 	anchor_top = 1.0
@@ -100,6 +108,17 @@ static func world_to_board(p: Vector3, world: Rect2, board: Rect2) -> Vector2:
 	var s := board_scale(world, board)
 	var off := board.position + (board.size - world.size * s) * 0.5
 	return (off + (Vector2(p.x, p.z) - world.position) * s).clamp(board.position, board.end)
+
+
+## Converts a world position to an alphanumeric chessboard coordinate (e.g. "D5") over `world`.
+static func world_to_grid_coord(p: Vector3, world: Rect2, cols: int = GRID_COLS, rows: int = GRID_ROWS) -> String:
+	if world.size.x <= 0.0001 or world.size.y <= 0.0001 or cols <= 0 or rows <= 0:
+		return ""
+	var u := clampf((p.x - world.position.x) / world.size.x, 0.0, 0.9999)
+	var v := clampf((p.z - world.position.y) / world.size.y, 0.0, 0.9999)
+	var c := int(floor(u * float(cols)))
+	var r := int(floor(v * float(rows))) + 1
+	return "%s%d" % [String.chr(65 + c), r]
 
 
 # =================================================================================================
@@ -182,7 +201,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), COL_BG, true)
 	draw_rect(Rect2(Vector2.ZERO, sz), COL_BORDER, false, 1.0)
 	var font := ThemeDB.fallback_font
-	var fs := 13 if board_mode == BoardMode.LARGE else 12
+	var fs := 13 if board_mode == BoardMode.LARGE else (10 if board_mode == BoardMode.SMALL else 12)
 	var teams: Array = _state.get("teams", [])
 	var n_lines := maxi(1, teams.size())
 	var map_rect := Rect2(PAD, TITLE_H + 2.0, sz.x - PAD * 2.0, sz.y - TITLE_H - 2.0 - n_lines * LINE_H - PAD - 10.0) # 10 px gap: edge-pinned dots stay clear of the team lines
@@ -215,6 +234,7 @@ func _draw_map(map_rect: Rect2, teams: Array) -> void:
 	var w := _world
 	var s := board_scale(w, map_rect)
 	var now := Time.get_ticks_msec() / 1000.0
+	_draw_chess_grid(w, map_rect)
 	# 1. camp fence + gates
 	var a := world_to_board(Vector3(_camp_rect.position.x, 0.0, _camp_rect.position.y), w, map_rect)
 	var b := world_to_board(Vector3(_camp_rect.end.x, 0.0, _camp_rect.end.y), w, map_rect)
@@ -298,6 +318,35 @@ func _draw_map(map_rect: Rect2, teams: Array) -> void:
 				var gc := Color(0.6, 0.6, 0.6)
 				draw_line(q2 + Vector2(-3, -3), q2 + Vector2(3, 3), gc, 1.5)
 				draw_line(q2 + Vector2(-3, 3), q2 + Vector2(3, -3), gc, 1.5)
+
+
+func _draw_chess_grid(w: Rect2, map_rect: Rect2) -> void:
+	var s := board_scale(w, map_rect)
+	var off := map_rect.position + (map_rect.size - w.size * s) * 0.5
+	var gsize := w.size * s
+	if gsize.x < 24.0 or gsize.y < 24.0:
+		return
+	var cw := gsize.x / float(GRID_COLS)
+	var ch := gsize.y / float(GRID_ROWS)
+	var col_tint := Color(1.0, 1.0, 1.0, 0.03)
+	for r in GRID_ROWS:
+		for c in GRID_COLS:
+			if (r + c) % 2 == 1:
+				draw_rect(Rect2(off + Vector2(c * cw, r * ch), Vector2(cw, ch)), col_tint, true)
+	var col_line := Color(0.6, 0.68, 0.75, 0.18)
+	for c in GRID_COLS + 1:
+		var x := off.x + float(c) * cw
+		draw_line(Vector2(x, off.y), Vector2(x, off.y + gsize.y), col_line, 1.0)
+	for r in GRID_ROWS + 1:
+		var y := off.y + float(r) * ch
+		draw_line(Vector2(off.x, y), Vector2(off.x + gsize.x, y), col_line, 1.0)
+	var font := ThemeDB.fallback_font
+	var lfs := 9 if board_mode == BoardMode.SMALL else 10
+	var col_lbl := Color(0.78, 0.84, 0.9, 0.65)
+	for c in GRID_COLS:
+		draw_string(font, Vector2(off.x + float(c) * cw + cw * 0.5 - 3.0, off.y + 10.0), String.chr(65 + c), HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, col_lbl)
+	for r in GRID_ROWS:
+		draw_string(font, Vector2(off.x + 2.0, off.y + float(r) * ch + ch * 0.5 + 4.0), str(r + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, col_lbl)
 
 
 func _name_color(tname: String, teams: Array) -> Color:

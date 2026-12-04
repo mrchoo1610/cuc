@@ -87,6 +87,7 @@ const WEAPON_SCENES := {
 @export var weapon_model: String = "" # "ar" or "smg" (auto by team if empty)
 @export var ready_hold_mode: bool = false
 var stealth_hold_fire := false
+var hold_tower_fire := false
 ## "default" = original loadouts (5v5 / demo range); "raid" = SWAT use the *_raid keys of SwatClasses (set before add_child).
 @export var loadout_mode: String = "default"
 ## Dormant bots (e.g. sleeping barrack troops) skip perception/tactics until woken (gunshot, hit, radio, proximity).
@@ -658,10 +659,12 @@ func _tick_duty(delta: float) -> void:
 # =================================================================================================
 # Phase 3 fireteam Task API
 # =================================================================================================
-func set_task(kind: TaskKind, pos: Vector3, cover: CoverPoint = null, face := Vector3.ZERO, speed_mult := 1.0) -> void:
+## `cover` is untyped on purpose: callers may hold a CoverPoint freed by a destroyed watchtower,
+## and a typed parameter errors on a freed object before the validity check can run.
+func set_task(kind: TaskKind, pos: Vector3, cover = null, face := Vector3.ZERO, speed_mult := 1.0) -> void:
 	task_kind = kind
 	task_pos = pos
-	task_cover = cover if (cover != null and is_instance_valid(cover)) else null
+	task_cover = (cover as CoverPoint) if (cover != null and is_instance_valid(cover)) else null
 	task_face = face
 	task_speed_mult = speed_mult
 	if state == State.DEAD or _nav_agent == null:
@@ -2694,6 +2697,9 @@ func _process_combat(delta: float) -> void:
 	var has_los := false
 	var vis_aim := Vector3.ZERO
 	if _target_enemy != null and is_instance_valid(_target_enemy) and _target_enemy.is_combatant():
+		# Leave tower guards to the frag, but return fire once the tower is shooting at us.
+		if hold_tower_fire and _target_enemy.global_position.y > ELEV_Y and not took_fire_recently(2.0):
+			return
 		var vis := _get_visible_aim_point(_target_enemy)
 		has_los = bool(vis["has_los"])
 		vis_aim = vis["aim_pos"]

@@ -208,7 +208,8 @@ func get_config() -> CampConfig:
 func get_tower_tops() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for t in _tower_defs:
-		out.append(t["top"] as Vector3)
+		if not bool(t.get("destroyed", false)):
+			out.append(t["top"] as Vector3)
 	return out
 
 
@@ -400,13 +401,14 @@ func _add_static_box(node_name: String, pos: Vector3, size: Vector3, mat: Materi
 	return body
 
 
-func _spawn_cover(pos: Vector3, prot: Vector3, ctype: CoverPoint.CoverType) -> void:
+func _spawn_cover(pos: Vector3, prot: Vector3, ctype: CoverPoint.CoverType) -> CoverPoint:
 	var cp := CoverPoint.new()
 	cp.position = pos
 	cp.protection_dir = prot.normalized()
 	cp.cover_type = ctype
 	_cover_root.add_child(cp)
 	_cover_points.append(cp)
+	return cp
 
 
 func _cover_around_box(center: Vector3, size: Vector3, rot_y: float, ctype: CoverPoint.CoverType, margin: float = 0.85) -> void:
@@ -807,15 +809,15 @@ func _build_towers() -> void:
 		var px := cc.x + c.x * (_hw - 2.7)
 		var pz := cc.z + c.y * (_hd - 2.7)
 		# Collider-only platform & rails to preserve exact NavMesh and ballistics
-		_add_static_box("TowerPlatform%d" % i, Vector3(px, h * 0.5, pz), Vector3(TOWER_SIZE, h, TOWER_SIZE), null, 0.0, false)
-		_add_static_box("TowerRailOut%d" % i, Vector3(px + c.x * 1.45, h + 0.5, pz), Vector3(0.1, 1.0, TOWER_SIZE), null, 0.0, false)
-		_add_static_box("TowerRailA%d" % i, Vector3(px, h + 0.5, pz + 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
-		_add_static_box("TowerRailB%d" % i, Vector3(px, h + 0.5, pz - 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
+		var t_plat := _add_static_box("TowerPlatform%d" % i, Vector3(px, h * 0.5, pz), Vector3(TOWER_SIZE, h, TOWER_SIZE), null, 0.0, false)
+		var t_rail_o := _add_static_box("TowerRailOut%d" % i, Vector3(px + c.x * 1.45, h + 0.5, pz), Vector3(0.1, 1.0, TOWER_SIZE), null, 0.0, false)
+		var t_rail_a := _add_static_box("TowerRailA%d" % i, Vector3(px, h + 0.5, pz + 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
+		var t_rail_b := _add_static_box("TowerRailB%d" % i, Vector3(px, h + 0.5, pz - 1.45), Vector3(TOWER_SIZE, 1.0, 0.1), null, 0.0, false)
 		# Blender Watchtower visuals (open -X side rotated to face camp interior / ramp)
 		var tower_yaw := 0.0 if c.x > 0.0 else PI
-		_spawn_glb(GLB_TOWER_LEGS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerLegs_%d" % i)
-		_spawn_glb(GLB_TOWER_TOP, _geometry_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerTop_%d" % i)
-		_spawn_glb(GLB_TOWER_ROOF, _roof_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerRoof_%d" % i)
+		var vis_legs := _spawn_glb(GLB_TOWER_LEGS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerLegs_%d" % i)
+		var vis_top := _spawn_glb(GLB_TOWER_TOP, _geometry_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerTop_%d" % i)
+		var vis_roof := _spawn_glb(GLB_TOWER_ROOF, _roof_root, Vector3(px, h, pz), tower_yaw, Vector3.ONE, "TowerRoof_%d" % i)
 		_add_accent_light(_roof_root, Vector3(px + c.x * 2.1, h + 2.5, pz), Color(1.0, 0.88, 0.65), 1.8, 15.0)
 		# Ramp ≤ 35°: đi dọc hàng rào, từ giữa trại lên sàn
 		var ang := deg_to_rad(RAMP_DEG)
@@ -830,16 +832,131 @@ func _build_towers() -> void:
 		var hyp := sqrt(run * run + h * h) + 0.2
 		var ramp := _add_static_box("TowerRamp%d" % i, Vector3(cx, cy, pz), Vector3(hyp, thick, ramp_w), null, 0.0, false)
 		ramp.rotation.z = asc * ang
-		_spawn_glb(GLB_TOWER_STAIRS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerStairs_%d" % i)
+		var vis_stairs := _spawn_glb(GLB_TOWER_STAIRS, _geometry_root, Vector3(px, 0.0, pz), tower_yaw, Vector3(1.0, h / 3.5, 1.0), "TowerStairs_%d" % i)
 		var bottom_x := pie - asc * run
 		_solid_rects.append(Rect2(minf(px + asc * 1.5, bottom_x) - 0.5, pz - ramp_w * 0.5, absf(px + asc * 1.5 - bottom_x) + 1.0, ramp_w))
 		# HIGH cover trên sàn, hướng ra ngoài
-		_spawn_cover(Vector3(px + c.x * 0.75, h, pz), Vector3(c.x, 0, 0), CoverPoint.CoverType.HIGH)
-		_spawn_cover(Vector3(px, h, pz + c.y * 0.75), Vector3(0, 0, c.y), CoverPoint.CoverType.HIGH)
+		var cp_a := _spawn_cover(Vector3(px + c.x * 0.75, h, pz), Vector3(c.x, 0, 0), CoverPoint.CoverType.HIGH)
+		var cp_b := _spawn_cover(Vector3(px, h, pz + c.y * 0.75), Vector3(0, 0, c.y), CoverPoint.CoverType.HIGH)
 		_tower_defs.append({
 			"top": Vector3(px, h, pz),
 			"outward": Vector3(c.x, 0, c.y).normalized(),
+			"destroyed": false,
+			"colliders": [t_plat, t_rail_o, t_rail_a, t_rail_b, ramp],
+			"legs": vis_legs,
+			"top_glb": vis_top,
+			"roof_glb": vis_roof,
+			"stairs_glb": vis_stairs,
+			"covers": [cp_a, cp_b],
 		})
+
+
+## Burns and collapses any watchtower within `radius` (flat XZ) of `blast_pos` so it cannot be reused.
+func destroy_tower_at(blast_pos: Vector3, radius: float, thrower: Node = null) -> bool:
+	var any := false
+	for td in _tower_defs:
+		if bool(td.get("destroyed", false)):
+			continue
+		var top: Vector3 = td["top"]
+		if Vector2(blast_pos.x - top.x, blast_pos.z - top.z).length() > radius:
+			continue
+		td["destroyed"] = true
+		any = true
+		for col in td.get("colliders", []):
+			if is_instance_valid(col):
+				(col as StaticBody3D).collision_layer = 0
+				(col as Node).queue_free()
+		for cp in td.get("covers", []):
+			if is_instance_valid(cp):
+				_cover_points.erase(cp)
+				(cp as Node).queue_free()
+		var legs = td.get("legs")
+		var top_glb = td.get("top_glb")
+		var roof_glb = td.get("roof_glb")
+		var stairs_glb = td.get("stairs_glb")
+		if is_instance_valid(stairs_glb):
+			(stairs_glb as Node3D).visible = false
+		if _geometry_root != null:
+			ImpactVFX.spawn(_geometry_root, top, Vector3.UP, ImpactVFX.Kind.EXPLOSION)
+			ImpactVFX.spawn(_geometry_root, Vector3(top.x, 0.5, top.z), Vector3.UP, ImpactVFX.Kind.EXPLOSION)
+		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if is_instance_valid(legs):
+			tw.tween_property(legs, "scale:y", 0.18, 0.55)
+		if is_instance_valid(top_glb):
+			tw.tween_property(top_glb, "position:y", 0.35, 0.55)
+			tw.tween_property(top_glb, "rotation_degrees", Vector3(68.0, (top_glb as Node3D).rotation_degrees.y, 24.0), 0.55)
+		if is_instance_valid(roof_glb):
+			tw.tween_property(roof_glb, "position:y", 0.45, 0.60)
+			tw.tween_property(roof_glb, "rotation_degrees", Vector3(-55.0, (roof_glb as Node3D).rotation_degrees.y, 35.0), 0.60)
+		_spawn_tower_fire(Vector3(top.x, 0.4, top.z))
+		for bot in get_tree().get_nodes_in_group("squad_bots"):
+			if not is_instance_valid(bot) or not bot.has_method("is_alive") or not bot.is_alive():
+				continue
+			var bp: Vector3 = (bot as Node3D).global_position
+			if bp.y >= top.y - 1.2 and Vector2(bp.x - top.x, bp.z - top.z).length() <= 3.2:
+				if bot.has_method("take_explosive_damage"):
+					bot.take_explosive_damage(140.0, top, thrower)
+	return any
+
+
+func _spawn_tower_fire(pos: Vector3) -> void:
+	if _geometry_root == null:
+		return
+	var fx := Node3D.new()
+	fx.position = pos
+	_geometry_root.add_child(fx)
+	var fire := CPUParticles3D.new()
+	fire.amount = 24
+	fire.lifetime = 1.1
+	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	fire.emission_sphere_radius = 1.1
+	fire.direction = Vector3.UP
+	fire.spread = 22.0
+	fire.initial_velocity_min = 1.8
+	fire.initial_velocity_max = 3.6
+	fire.gravity = Vector3(0.0, 1.5, 0.0)
+	fire.scale_amount_min = 0.45
+	fire.scale_amount_max = 0.9
+	fire.color = Color(1.0, 0.45, 0.1, 0.9)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.7, 0.7)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	quad.material = mat
+	fire.mesh = quad
+	fx.add_child(fire)
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 20
+	smoke.lifetime = 2.6
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 1.2
+	smoke.direction = Vector3.UP
+	smoke.spread = 18.0
+	smoke.initial_velocity_min = 1.4
+	smoke.initial_velocity_max = 2.6
+	smoke.gravity = Vector3(0.0, 0.8, 0.0)
+	smoke.scale_amount_min = 0.9
+	smoke.scale_amount_max = 1.9
+	smoke.color = Color(0.14, 0.14, 0.15, 0.65)
+	var squad := QuadMesh.new()
+	squad.size = Vector2(1.1, 1.1)
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.vertex_color_use_as_albedo = true
+	squad.material = smat
+	smoke.mesh = squad
+	fx.add_child(smoke)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.48, 0.15)
+	light.light_energy = 2.6
+	light.omni_range = 14.0
+	light.position = Vector3(0.0, 1.6, 0.0)
+	fx.add_child(light)
 
 
 # =================================================================================================
@@ -1295,7 +1412,34 @@ func _rand_map_point() -> Vector2:
 	return Vector2(_rng.randf_range(-_map_half.x + 4.0, _map_half.x - 4.0), _rng.randf_range(-_map_half.y + 4.0, _map_half.y - 4.0))
 
 
+func _build_corner_flank_cover() -> void:
+	var cc := _config.camp_center
+	var corners := [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]
+	for c in corners:
+		var top := Vector3(cc.x + c.x * (_hw - 2.7), 0.0, cc.z + c.y * (_hd - 2.7))
+		var out_dir := Vector3(c.x, 0.0, c.y).normalized()
+		var side_dir := Vector3(-out_dir.z, 0.0, out_dir.x)
+		var yaw := atan2(out_dir.x, out_dir.z)
+		var offsets := [
+			out_dir * 12.5 - side_dir * 4.8,
+			out_dir * 15.5,
+			out_dir * 12.5 + side_dir * 4.8,
+		]
+		var sizes := [
+			Vector3(2.2, 1.35, 1.5),
+			Vector3(2.6, 1.15, 1.6),
+			Vector3(2.2, 1.35, 1.5),
+		]
+		for i in offsets.size():
+			var wp := top + (offsets[i] as Vector3)
+			var p2 := Vector2(wp.x, wp.z)
+			if not _scatter_ok(p2, 1.8):
+				continue
+			_make_rock(wp, sizes[i] as Vector3, yaw + _rng.randf_range(-0.25, 0.25))
+
+
 func _build_approach() -> void:
+	_build_corner_flank_cover()
 	var dens := clampf(_config.vegetation_density, 0.0, 1.0)
 	# 1) mương: hai bờ đất song song
 	for _i in range(2 + int(round(dens * 2.0))):

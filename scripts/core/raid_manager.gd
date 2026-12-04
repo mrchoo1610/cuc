@@ -117,6 +117,8 @@ func _ready() -> void:
 	SquadBot.los_cache_frames = maxi(1, int(round(LOS_CACHE_FRAMES * Engine.physics_ticks_per_second / 60.0))) # 0.25 s at any tick rate
 	if SquadBot.opt_level >= 3:
 		SquadBot.cover_search_radius = COVER_SEARCH_RADIUS
+	if _hud != null:
+		_hud.plan_selected.connect(_set_deploy_plan)
 	call_deferred("rebuild")
 
 
@@ -149,6 +151,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_vision_overlay()
 		KEY_H:
 			toggle_roofs()
+		KEY_B:
+			if not is_live:
+				var next_plan := 0 if (active_doctrine != null and active_doctrine.plan_b >= 0.5) else 1
+				_set_deploy_plan(next_plan)
+		KEY_M:
+			if _hud != null:
+				_hud.cycle_board()
 		KEY_P:
 			spawn_units(true)
 		KEY_SPACE:
@@ -492,6 +501,7 @@ func _setup_fireteams(teams: Array) -> void:
 		commander = RaidCommander.new()
 		commander.log_cb = Callable(self, "_log")
 		commander.setup(_camp, garrison, fireteams, _coordinators.get(0) as SquadCoordinator, _projectiles_root, self, _vfx_root, nav, active_doctrine)
+		_apply_swat_plan_positions()
 	else:
 		commander = null
 
@@ -991,6 +1001,59 @@ func _refresh_hud() -> void:
 		lines.append(" | ".join(parts_ft))
 	lines.append("")
 	lines.append("[R] new seed  [1-4] preset  [T] overlay  [V] vision: %s  [H] roofs  [M] board" % VISION_MODE_NAMES[_vision_mode])
-	lines.append("[P] preview units  [Space] live test  [G] alert level +1  [Tab] demo range")
+	lines.append("[P] preview units  [B] plan: %s  [Space] live test  [G] alert level +1  [Tab] demo range" % ("Plan B" if (active_doctrine != null and active_doctrine.plan_b >= 0.5) else "Plan A"))
 	lines.append("[WASD] pan  [Q/E] rotate  [wheel] zoom")
 	_hud.set_info("\n".join(lines))
+	_hud.set_plan_ui(1 if (active_doctrine != null and active_doctrine.plan_b >= 0.5) else 0, is_live)
+
+
+func _set_deploy_plan(plan_idx: int) -> void:
+	if is_live:
+		return
+	if active_doctrine == null:
+		active_doctrine = SwatDoctrine.new()
+	elif not active_doctrine.resource_path.is_empty():
+		active_doctrine = active_doctrine.duplicate() as SwatDoctrine
+	active_doctrine.plan_b = 1.0 if plan_idx == 1 else 0.0
+	if commander != null:
+		commander.doctrine = active_doctrine
+	if units_spawned:
+		spawn_units(true)
+	_log("Deploy plan -> %s" % ("Plan B (2-Gate Pincer)" if plan_idx == 1 else "Plan A (1-Gate)"))
+	_refresh_hud()
+
+
+func _apply_swat_plan_positions() -> void:
+	if active_doctrine == null or active_doctrine.plan_b < 0.5 or _camp == null or commander == null or fireteams.size() < 2:
+		return
+	var gates := _camp.get_gates()
+	if gates.size() < 2:
+		return
+	var nav := _camp.get_navigation_map()
+	var gi_a := clampi(int(commander.current_plan.get("gate_idx", 0)), 0, gates.size() - 1)
+	var gi_b := int(commander.current_plan.get("gate_idx_b", -1))
+	if gi_b < 0 or gi_b >= gates.size() or gi_b == gi_a:
+		gi_b = (gi_a + 1) % gates.size()
+	var start_pos := commander._plan_b_blind_start()
+	var infos := [
+		commander._plan_b_corner_info(gates[gi_a], gates[gi_b]),
+		commander._plan_b_corner_info(gates[gi_b], gates[gi_a]),
+	]
+	for t in 2:
+		var bots := fireteams[t].alive_members()
+		if bots.is_empty():
+			continue
+		var flank: Vector3 = infos[t]["flank"]
+		var fwd := Vector3(flank.x - start_pos.x, 0.0, flank.z - start_pos.z)
+		fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+		var right := fwd.cross(Vector3.UP).normalized()
+		var team_base := start_pos + fwd * 1.5 + right * (0.0 if t == 0 else 2.2)
+		var yaw := atan2(-fwd.x, -fwd.z)
+		for i in bots.size():
+			var off := (float(i) - float(bots.size() - 1) * 0.5) * 1.6
+			var p := team_base + right * off
+			if nav.is_valid():
+				p = NavigationServer3D.map_get_closest_point(nav, p)
+			bots[i].global_position = p
+			bots[i].rotation.y = yaw
+	# Teams wait at the start while the UAV scans; flank routes are set when RECON ends.

@@ -198,6 +198,11 @@ func _detonate() -> void:
 	if _thrower_team == 0:
 		(stats["events"] as Array).append({"drift": snappedf(Vector2(global_position.x - _target_dbg.x, global_position.z - _target_dbg.z).length(), 0.1), "throw_d": snappedf(Vector2(_start_dbg.x - _target_dbg.x, _start_dbg.z - _target_dbg.z).length(), 0.1), "hits": hit_count, "ally": ally_n})
 	if _battle_manager:
+		var camp = _battle_manager.get("_camp")
+		if camp != null and camp.has_method("destroy_tower_at"):
+			if camp.destroy_tower_at(global_position, FRAG_RADIUS, _thrower):
+				if _battle_manager.has_method("_log"):
+					_battle_manager._log("Watchtower collapsed & burning!")
 		var g = _battle_manager.get("garrison")
 		if g != null and g.has_method("on_gunshot"):
 			g.on_gunshot(global_position, 45.0, _thrower)

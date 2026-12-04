@@ -62,6 +62,8 @@ extends Resource
 @export_range(3.0, 12.0) var bound_timeout := 7.0
 ## Cohesion distance factor (x formation spacing).
 @export_range(1.5, 4.0) var cohesion_factor := 2.5
+## Plan B (2-gate pincer breach): >= 0.5 enables A+B secure Gate A -> B flanks Gate B -> synchronized 2-gate assault.
+@export_range(0.0, 1.0) var plan_b := 0.0
 
 const GENES: Array = [
 	["w_stealth", 0.0, 5.0],
@@ -142,6 +144,9 @@ static func parse_overrides(s: String) -> Dictionary:
 func apply_overrides(d: Dictionary) -> PackedStringArray:
 	var errors := PackedStringArray()
 	for key in d:
+		if str(key) == "plan_b":
+			plan_b = clampf(float(d[key]), 0.0, 1.0)
+			continue
 		var found := false
 		for g in GENES:
 			if g[0] == str(key):

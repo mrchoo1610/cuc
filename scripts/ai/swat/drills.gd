@@ -773,7 +773,7 @@ class GateAssaultDrill:
 	const SUPPORT_SIDE := 7.0 # ... and this far to each side of the gate axis
 	const SET_TIMEOUT := 9.0
 	const SMOKE_WAIT := 1.6
-	const RUSH_TIMEOUT := 8.0
+	const RUSH_TIMEOUT := 14.0
 	const RUSH_SPEED := 1.25
 	const FOOTHOLD_HOLD := 3.0
 	const FOOTHOLD_MIN_IN := 2.5 # a foothold is at least this far inside the gate line

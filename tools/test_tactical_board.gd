@@ -91,7 +91,7 @@ func _run() -> void:
 	var hud := scene.get_node("HUD") as RaidHUD
 	var bd: TacticalBoard = hud.get_board()
 	_ok(bd != null, "board exists in HUD")
-	_ok(bd != null and bd.visible and bd.board_mode == TacticalBoard.BoardMode.NORMAL, "board visible in NORMAL")
+	_ok(bd != null and bd.visible and bd.board_mode == TacticalBoard.BoardMode.SMALL, "board visible in SMALL")
 	if mgr.commander != null:
 		var st := mgr.commander.get_board_state()
 		_ok((st["teams"] as Array).size() == 2, "2 teams in board state")
@@ -114,6 +114,8 @@ func _run() -> void:
 		print("WARN: _draw exceeds 0.3 ms")
 
 	hud.cycle_board()
+	_ok(bd.board_mode == TacticalBoard.BoardMode.NORMAL, "cycle -> NORMAL")
+	hud.cycle_board()
 	_ok(bd.board_mode == TacticalBoard.BoardMode.LARGE, "cycle -> LARGE")
 	for _i in 4:
 		await process_frame
@@ -123,5 +125,5 @@ func _run() -> void:
 	hud.cycle_board()
 	_ok(bd.board_mode == TacticalBoard.BoardMode.HIDDEN and not bd.visible, "cycle -> HIDDEN")
 	hud.cycle_board()
-	_ok(bd.board_mode == TacticalBoard.BoardMode.NORMAL, "cycle -> NORMAL")
+	_ok(bd.board_mode == TacticalBoard.BoardMode.SMALL and bd.visible, "cycle -> SMALL")
 	_finish()

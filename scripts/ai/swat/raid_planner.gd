@@ -44,6 +44,8 @@ static func make_plan(ctx: Dictionary) -> Dictionary:
 		"approach_kind": "assault",
 		"gate_idx": 0,
 		"gate_pos": Vector3.ZERO,
+		"gate_idx_b": -1,
+		"gate_pos_b": Vector3.ZERO,
 		"clear_order": _order_rooms(rooms, Vector3.ZERO),
 		"score": -INF,
 	}
@@ -70,9 +72,29 @@ static func make_plan(ctx: Dictionary) -> Dictionary:
 					"approach_kind": mode,
 					"gate_idx": gi,
 					"gate_pos": g_pos,
+					"gate_idx_b": -1,
+					"gate_pos_b": Vector3.ZERO,
 					"clear_order": _order_rooms(rooms, g_pos),
 					"score": sc,
 				}
+	if gates.size() >= 2:
+		var gi_a := int(best_plan["gate_idx"])
+		var g_a: Vector3 = best_plan["gate_pos"]
+		var best_b := -1
+		var best_b_score := -INF
+		for gi in gates.size():
+			if gi == gi_a:
+				continue
+			var g_pos: Vector3 = (gates[gi] as Dictionary).get("pos", Vector3.ZERO)
+			var risk := intel.path_heat(PackedVector3Array([g_a, g_pos])) if intel != null else 0.0
+			var sep := g_a.distance_to(g_pos)
+			var b_score := sep - w_risk * risk
+			if b_score > best_b_score:
+				best_b_score = b_score
+				best_b = gi
+		if best_b >= 0:
+			best_plan["gate_idx_b"] = best_b
+			best_plan["gate_pos_b"] = (gates[best_b] as Dictionary).get("pos", Vector3.ZERO)
 	return best_plan
 
 
